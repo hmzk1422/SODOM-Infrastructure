@@ -3,9 +3,11 @@ import {
   api,
   type Experiment,
   type ExperimentDetail,
+  type PlaybackDetail,
   type ResearchOptions,
 } from "../api";
 import { Modal } from "../components/Modal";
+import { MultiPathChart, groupPaths } from "../components/MultiPathChart";
 
 export function ResearchView() {
   const [options, setOptions] = useState<ResearchOptions | null>(null);
@@ -203,6 +205,26 @@ function StatusTag({ status }: { status: string }) {
 
 function ExperimentDetailPanel({ detail }: { detail: ExperimentDetail }) {
   const memory = detail.memory;
+  const [result, setResult] = useState<PlaybackDetail | null>(null);
+  const [resultError, setResultError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!detail.result_run_id) {
+      setResult(null);
+      return;
+    }
+    let alive = true;
+    setResultError(null);
+    api
+      .playback(detail.result_run_id)
+      .then((payload) => alive && setResult(payload))
+      .catch((err) => alive && setResultError(String(err)));
+    return () => {
+      alive = false;
+    };
+  }, [detail.result_run_id]);
+
+  const paths = result ? groupPaths(result.equity) : [];
   const utilisation = Math.min(1, memory.utilization || 0);
   return (
     <div className="panel-body col" style={{ gap: 10 }}>
@@ -255,6 +277,29 @@ function ExperimentDetailPanel({ detail }: { detail: ExperimentDetail }) {
       {detail.error ? <div className="note err" style={{ whiteSpace: "pre-wrap" }}>{detail.error}</div> : null}
 
       <div>
+        <h4 style={{ margin: "0 0 4px", fontSize: 10, color: "var(--text-2)" }}>
+          BACKTEST RESULT {detail.result_run_id ? `· ${detail.result_run_id}` : ""}
+        </h4>
+        {resultError ? <div className="note err">{resultError}</div> : null}
+        {result ? (
+          <div className="col" style={{ gap: 8 }}>
+            <MultiPathChart paths={paths} height={180} />
+            {result.report ? (
+              <pre className="code" style={{ maxHeight: 190 }}>{result.report}</pre>
+            ) : (
+              <div className="note warn">This run did not write a report.</div>
+            )}
+          </div>
+        ) : (
+          <div className="note" style={{ margin: 0 }}>
+            {detail.result_run_id
+              ? "loading result…"
+              : "No result directory yet. A completed run reports the playback directory it wrote."}
+          </div>
+        )}
+      </div>
+
+      <div>
         <h4 style={{ margin: "0 0 4px", fontSize: 10, color: "var(--text-2)" }}>PARAMETERS</h4>
         <pre className="code" style={{ maxHeight: 90 }}>{JSON.stringify(detail.parameters, null, 2)}</pre>
       </div>
@@ -277,6 +322,12 @@ function ExperimentDetailPanel({ detail }: { detail: ExperimentDetail }) {
 }
 
 const PARAM_FIELDS: Record<string, { key: string; label: string; kind: "int" | "float"; min?: number; max?: number; help?: string }[]> = {
+  rpwf: [
+    { key: "iterations", label: "Random draw iterations", kind: "int", min: 1, max: 1000 },
+    { key: "min_chunks", label: "Min chunks", kind: "int", min: 1, max: 200 },
+    { key: "max_chunks", label: "Max chunks", kind: "int", min: 1, max: 400 },
+    { key: "seed", label: "Random seed", kind: "int", min: 0 },
+  ],
   cpcv: [
     { key: "n_splits", label: "Number of folds", kind: "int", min: 2, max: 64 },
     { key: "n_test_splits", label: "Test folds per combination", kind: "int", min: 1, max: 32 },
@@ -298,6 +349,7 @@ const PARAM_FIELDS: Record<string, { key: string; label: string; kind: "int" | "
 };
 
 const DEFAULTS: Record<string, Record<string, number>> = {
+  rpwf: { iterations: 8, min_chunks: 5, max_chunks: 24, seed: 84 },
   cpcv: { n_splits: 6, n_test_splits: 2, purge_bars: 10, max_paths: 100_000, max_abs_correlation: 0.5 },
   pwf: { folds: 16, seed: 84, min_chunk_bars: 60, max_chunk_bars: 180 },
   mc: { n_bootstrap: 20, max_paths: 50, seed: 84 },
@@ -313,7 +365,7 @@ function StressTestDialog({
   onCreated: (experiment: Experiment) => void;
 }) {
   const [strategyId, setStrategyId] = useState(options.eligible_strategies[0]?.id ?? "");
-  const [method, setMethod] = useState<"cpcv" | "pwf" | "mc">("pwf");
+  const [method, setMethod] = useState<"cpcv" | "pwf" | "rpwf" | "mc">("pwf");
   const [source, setSource] = useState<string>(
     options.coverage.cryptol2_offline?.available ? "cryptol2_offline" : "synthetic",
   );
@@ -327,7 +379,9 @@ function StressTestDialog({
 
   const coverage = options.coverage[source];
   const methodSpec = options.methods.find((m) => m.id === method);
-  const fields = PARAM_FIELDS[method];
+  const fields = PARAM_FIELDS[method] ?? [];
+  const chosen = options.eligible_strategies.find((s) => s.id === strategyId);
+  const identity = `${chosen?.name ?? "?"}@${method}`;
 
   useEffect(() => {
     if (!coverage?.start || !coverage?.end) {
@@ -418,6 +472,7 @@ function StressTestDialog({
             {options.eligible_strategies.map((strategy) => (
               <option key={strategy.id} value={strategy.id}>
                 {strategy.name} · {strategy.toolchain} v{strategy.version}
+                {options.engine_types[strategy.name] ? ` · type ${options.engine_types[strategy.name]}` : ""}
               </option>
             ))}
           </select>
@@ -445,6 +500,12 @@ function StressTestDialog({
             ))}
           </div>
           <small>{methodSpec?.label} · engine: {methodSpec?.engine}</small>
+        </div>
+
+        <div className="field full note" style={{ margin: 0 }}>
+          Trigger: <span className="mono">{identity}</span> — the engine selector is built from the
+          strategy name plus the method, so no strategy is special-cased. Engine strategy type:{" "}
+          <span className="mono">{options.engine_types[chosen?.name ?? ""] || "unset"}</span>.
         </div>
 
         {fields.map((field) => (

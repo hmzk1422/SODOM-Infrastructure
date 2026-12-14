@@ -19,8 +19,11 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+from . import brackets
+from . import databases as databases_mod
 from . import experiments as experiments_mod
-from . import live, lob, monitoring, series, strategies
+from . import history, live, lob, monitoring, series, strategies
+from . import uets as uets_mod
 from .catalog import catalog
 from .config import settings
 from .series import DataError, iso, parse_window
@@ -77,23 +80,49 @@ def dataset_detail(dataset_id: str) -> dict[str, Any]:
     return dataset.to_public()
 
 
+@app.get("/api/catalog/databases")
+def catalog_databases() -> dict[str, Any]:
+    """Every database discovered under uets_db, described from its own files.
+
+    Nothing here is keyed by a hard-coded name: drop a parquet tree or a
+    daily-store tree under uets_db and it appears on the next scan.
+    """
+    items = databases_mod.registry.all()
+    return {
+        "root": str(settings.db_root),
+        "databases": [d.to_public() for d in items],
+        "counts": {
+            kind: sum(1 for d in items if d.kind == kind)
+            for kind in ("parquet", "store", "run")
+        },
+        "playback_history": {
+            "root": str(history.history_root()),
+            "days": history.existing_days(),
+            "manifest": history.manifest(),
+        },
+    }
+
+
 @app.get("/api/catalog/sources")
 def chart_sources() -> dict[str, Any]:
-    """Sources the main chart can load, grouped the way the selector shows them."""
+    """Sources the main chart can load, built from the database scan."""
     market = []
-    for dataset in catalog.datasets():
-        if "candles" in dataset.capabilities:
-            market.append(
-                {
-                    "id": dataset.id,
-                    "type": "market",
-                    "label": f"{dataset.symbol} · {dataset.label}",
-                    "symbol": dataset.symbol,
-                    "coverage": dataset.coverage,
-                    "capabilities": dataset.capabilities,
-                    "source": dataset.source,
-                }
-            )
+    for database in databases_mod.parquet_databases():
+        if "candles" not in database.capabilities:
+            continue
+        market.append(
+            {
+                "id": database.id,
+                "type": "market",
+                "label": f"{database.symbol or database.rel} · {database.label}",
+                "symbol": database.symbol,
+                "coverage": database.coverage,
+                "capabilities": database.capabilities,
+                "source": database.rel,
+                "databases": [database.id],
+            }
+        )
+
     playbacks = [
         {
             "id": p.run_id,
@@ -112,27 +141,41 @@ def chart_sources() -> dict[str, Any]:
         }
         for p in catalog.playbacks()
     ]
+
+    # Any daily-store tree is a selectable session, not just live_db: live,
+    # playback runtime stores and playback_history all share one reader.
     sessions = []
-    for s in catalog.live_sessions():
-        decoded = _session_counts(s.session_id)
-        sessions.append(
-            {
-                "id": s.session_id,
-                "type": "live",
-                "label": f"Live session {s.session_id}",
-                "symbol": next((i.split("@")[1].upper() for i in s.instances if "@" in i), None),
-                "instances": s.instances,
-                "chart_available": decoded["trade_count"] > 0 or decoded["portfolio_count"] > 0,
-                "reason": decoded.get("error"),
-                "trade_count": decoded["trade_count"],
-                "portfolio_count": decoded["portfolio_count"],
-            }
-        )
+    for store in databases_mod.store_databases():
+        for day in store.days:
+            sessions.append(
+                {
+                    "id": f"{store.rel}:{day}",
+                    "type": "session",
+                    "label": f"{store.path.name} · {day}",
+                    "symbol": store.symbol,
+                    "store": store.rel,
+                    "store_id": store.id,
+                    "day": day,
+                    "instances": [],
+                    "chart_available": True,
+                    "capabilities": store.capabilities,
+                }
+            )
     return {
-        "default": next((m["id"] for m in market if m["symbol"] == "BTCUSDT"), None),
+        # The default is whichever dataset covers the most history, not a name:
+        # dropping a new parquet tree in can legitimately make it the default.
+        "default": max(
+            market,
+            key=lambda m: (m.get("coverage") or {}).get("days_available") or 0,
+            default=None,
+        )["id"]
+        if market
+        else None,
         "market": market,
         "playbacks": playbacks,
         "sessions": sessions,
+        "stores": [s.to_public() for s in databases_mod.store_databases()],
+        "databases": [d.to_public() for d in databases_mod.registry.all()],
     }
 
 
@@ -147,9 +190,15 @@ def chart_candles(
     start: str | None = None,
     end: str | None = None,
     interval: int = Query(60, ge=1, le=86_400),
+    dataset_id: str | None = None,
 ) -> dict[str, Any]:
     window = parse_window(start, end, default_days=1)
     try:
+        if dataset_id:
+            database = databases_mod.database(dataset_id)
+            if database is None:
+                raise _fail(f"unknown database {dataset_id}", 404)
+            return series.candles_from_database(database, window, interval)
         return series.candles(symbol.upper(), window, interval)
     except DataError as exc:
         raise _fail(exc, 422)
@@ -569,6 +618,212 @@ def _control_files(instances: list[str]) -> list[dict[str, Any]]:
 
 
 # --------------------------------------------------------------------------- #
+# Daily session stores (live_db, playback_db, playback_history, backups)
+# --------------------------------------------------------------------------- #
+
+
+def _resolve_store(store: str) -> databases_mod.Database:
+    database = databases_mod.database(store)
+    if database is None:
+        database = databases_mod.database(f"store:{store}")
+    if database is None or database.kind != "store":
+        raise _fail(f"unknown session store {store}", 404)
+    return database
+
+
+def _rr(trade: dict[str, Any]) -> float | None:
+    entry, tp, sl = trade.get("entry_price"), trade.get("tp_price"), trade.get("sl_price")
+    if entry is None or tp is None or sl is None:
+        return None
+    risk = abs(entry - sl)
+    reward = abs(tp - entry)
+    return round(reward / risk, 4) if risk > 0 else None
+
+
+@app.get("/api/stores")
+def stores() -> dict[str, Any]:
+    items = []
+    for database in databases_mod.store_databases():
+        items.append(
+            {
+                **database.to_public(),
+                "days": database.days,
+                "history": database.path.name == history.HISTORY_DIRNAME,
+            }
+        )
+    return {
+        "root": str(settings.db_root),
+        "stores": items,
+        "playback_history": {
+            "root": str(history.history_root()),
+            "days": history.existing_days(),
+        },
+        "reader": live.availability(),
+    }
+
+
+@app.get("/api/stores/session")
+def store_session(
+    store: str,
+    day: str,
+    max_trades: int = Query(5000, ge=0, le=50000),
+    max_portfolios: int = Query(2000, ge=0, le=20000),
+    refresh: bool = False,
+) -> dict[str, Any]:
+    """One session day of any store, decoded with the live-session reader.
+
+    The chart overlays `trades` (entry / stop / take-profit / RR) on candles
+    from a market database that covers the same instant.
+    """
+    database = _resolve_store(store)
+    if day not in database.days:
+        raise _fail(f"{database.rel} has no day {day}", 404)
+    try:
+        decoded = live.read_day(
+            day,
+            root=database.path,
+            max_trades=max_trades,
+            max_portfolios=max_portfolios,
+            max_telemetry=200,
+            refresh=refresh,
+        )
+    except live.LiveDbError as exc:
+        raise _fail(exc, 503)
+    trades = decoded.get("trades") or []
+    portfolios = decoded.get("portfolios") or []
+    timestamps = [t["event_time"]["ms"] for t in trades if t.get("event_time")]
+    timestamps += [p["timestamp"]["ms"] for p in portfolios if p.get("timestamp")]
+    instances = sorted({t.get("instance") for t in trades if t.get("instance")})
+    for trade in trades:
+        trade["rr"] = _rr(trade)
+    bracket_context = brackets.attach(
+        trades,
+        next(
+            (i.split("@")[1].upper() for i in instances if "@" in i),
+            database.symbol or "BTCUSDT",
+        ),
+        start_ms=min(timestamps) if timestamps else None,
+        end_ms=max(timestamps) if timestamps else None,
+    )
+    symbol = next(
+        (i.split("@")[1].upper() for i in instances if "@" in i),
+        database.symbol or "BTCUSDT",
+    )
+    return {
+        "store": database.rel,
+        "store_id": database.id,
+        "day": day,
+        "symbol": symbol,
+        "instances": instances,
+        "counts": decoded.get("counts"),
+        "trades": trades,
+        "brackets": bracket_context,
+        "equity": [
+            {
+                "t": p["timestamp"]["ms"],
+                "iso": p["timestamp"]["iso"],
+                "equity": p.get("equity"),
+                "cumulative_return": p.get("cumulative_return"),
+                "drawdown": p.get("max_drawdown"),
+                "instance": p.get("instance"),
+            }
+            for p in portfolios
+        ],
+        "telemetry": decoded.get("telemetry") or [],
+        "summaries": decoded.get("summaries") or [],
+        "decode_errors": decoded.get("errors") or [],
+        "start_ms": min(timestamps) if timestamps else None,
+        "end_ms": max(timestamps) if timestamps else None,
+        "market_source": f"aggTrades:{symbol}",
+        "reader": live.availability(),
+    }
+
+
+@app.get("/api/playback-history")
+def playback_history() -> dict[str, Any]:
+    return {
+        "root": str(history.history_root()),
+        "days": history.existing_days(),
+        "manifest": history.manifest(),
+        "stores": [d.to_public() for d in databases_mod.store_databases()],
+    }
+
+
+class HistoryBuild(BaseModel):
+    source: str
+    day: str
+
+
+@app.post("/api/playback-history/build")
+def build_playback_history(payload: HistoryBuild) -> dict[str, Any]:
+    try:
+        record = history.build(payload.source, payload.day)
+    except history.HistoryError as exc:
+        raise _fail(exc, 422)
+    return {"record": record, "days": history.existing_days()}
+
+
+# --------------------------------------------------------------------------- #
+# UETS commands
+# --------------------------------------------------------------------------- #
+
+
+@app.get("/api/uets")
+def uets_status() -> dict[str, Any]:
+    return {
+        "engine": uets_mod.availability(),
+        "commands": uets_mod.list_commands(),
+        "strategies": [s.to_public() for s in strategies.discovered_strategies()],
+    }
+
+
+class UetsRun(BaseModel):
+    strategy: str
+    selector: str
+    replay_path: str | None = None
+    asset: str = "btcusdt"
+
+
+@app.post("/api/uets/commands")
+def uets_run(payload: UetsRun) -> dict[str, Any]:
+    try:
+        return uets_mod.launch(
+            payload.strategy,
+            payload.selector,
+            replay_path=payload.replay_path,
+            asset=payload.asset,
+        )
+    except uets_mod.UetsError as exc:
+        raise _fail(exc, 422)
+
+
+@app.get("/api/uets/commands/{command_id}")
+def uets_command(command_id: str) -> dict[str, Any]:
+    try:
+        record = uets_mod.get(command_id)
+    except uets_mod.UetsError as exc:
+        raise _fail(exc, 404)
+    record["log"] = uets_mod.log_for(command_id, tail=200)
+    return record
+
+
+@app.get("/api/uets/commands/{command_id}/log")
+def uets_command_log(command_id: str, tail: int = Query(400, ge=1, le=4000)) -> dict[str, Any]:
+    try:
+        return uets_mod.log_for(command_id, tail)
+    except uets_mod.UetsError as exc:
+        raise _fail(exc, 404)
+
+
+@app.post("/api/uets/commands/{command_id}/stop")
+def uets_stop(command_id: str) -> dict[str, Any]:
+    try:
+        return uets_mod.stop(command_id)
+    except uets_mod.UetsError as exc:
+        raise _fail(exc, 404)
+
+
+# --------------------------------------------------------------------------- #
 # Strategies
 # --------------------------------------------------------------------------- #
 
@@ -673,7 +928,7 @@ def restore_strategy(strategy_id: str) -> dict[str, Any]:
 
 class ExperimentRequest(BaseModel):
     strategy_id: str
-    method: Literal["cpcv", "pwf", "mc"]
+    method: Literal["cpcv", "pwf", "mc", "rpwf"]
     symbol: str = "BTCUSDT"
     source: Literal["cryptol2_offline", "cryptol2", "synthetic"] = "cryptol2_offline"
     start_date: date
@@ -687,11 +942,16 @@ def research_options() -> dict[str, Any]:
     every = strategies.all_strategies()
     eligible = [s.to_public() for s in every if s.runtime == "rust"]
     all_strategies = [s.to_public() for s in every]
+    # The list is the scan result; a new folder + trade.yaml under
+    # uets_hot/strategy appears here with no code change. `engine_type` is read
+    # from that bundle's YAML, which is what the research engine dispatches on.
+    engine_types = {s.name: s.engine_type for s in every}
     return {
         "methods": [
             {"id": key, **value} for key, value in experiments_mod.METHODS.items()
         ],
         "eligible_strategies": eligible,
+        "engine_types": engine_types,
         "ineligible_strategies": [
             {**s, "reason": "UETSC (Python) strategies are not part of this stress-test workflow"}
             for s in all_strategies

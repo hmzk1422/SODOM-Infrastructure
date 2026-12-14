@@ -79,11 +79,16 @@ export interface Dataset {
 
 export interface SourceOption {
   id: string;
-  type: "market" | "playback" | "live";
+  type: "market" | "playback" | "live" | "session";
   label: string;
   symbol: string | null;
   coverage?: Coverage;
   capabilities?: string[];
+  store?: string;
+  store_id?: string;
+  day?: string;
+  kind?: string;
+  databases?: string[];
   created_at_utc?: string | null;
   method?: string;
   strategy?: string;
@@ -101,11 +106,35 @@ export interface SourceOption {
   portfolio_count?: number;
 }
 
+export interface DatabaseInfo {
+  id: string;
+  kind: "parquet" | "store" | "run";
+  label: string;
+  rel: string;
+  symbol: string | null;
+  layout: string | null;
+  time_column: string | null;
+  price_column: string | null;
+  qty_column: string | null;
+  side_column: string | null;
+  event_column: string | null;
+  event_value: string | null;
+  file_count: number;
+  size_bytes: number;
+  coverage: Coverage | null;
+  days: string[];
+  schema: { name: string; type: string }[];
+  capabilities: string[];
+  detail: Record<string, unknown>;
+}
+
 export interface SourcesResponse {
   default: string | null;
   market: SourceOption[];
   playbacks: SourceOption[];
   sessions: SourceOption[];
+  stores?: DatabaseInfo[];
+  databases?: DatabaseInfo[];
 }
 
 /* -------------------------------------------------------------------- chart */
@@ -125,6 +154,7 @@ export interface Bar {
 export interface CandleResponse {
   symbol: string;
   source: string;
+  database_id?: string;
   interval_seconds: number;
   timezone: string;
   aggressor: string;
@@ -247,6 +277,21 @@ export interface LiveSession {
   error?: string | null;
 }
 
+export interface Bracket {
+  source: "recorded" | "derived" | "unavailable";
+  entry?: number;
+  stop?: number | null;
+  target?: number | null;
+  rr?: number | null;
+  stop_fraction?: number;
+  target_fraction?: number;
+  volatility?: number;
+  r_multiple?: number | null;
+  strategy?: string;
+  parameters?: Record<string, number | string>;
+  reason?: string;
+}
+
 export interface LiveTrade {
   session_id: string;
   instance: string;
@@ -255,11 +300,81 @@ export interface LiveTrade {
   decision: string;
   entry_price: number | null;
   exit_price: number | null;
+  tp_price?: number | null;
+  sl_price?: number | null;
   fill_qty: number;
   fees: number;
   realized_pnl: number;
   decision_metadata: unknown;
   feature_inputs: unknown;
+  strategy_id?: string;
+  rr?: number | null;
+  bracket?: Bracket;
+}
+
+export interface StoreSession {
+  store: string;
+  store_id: string;
+  day: string;
+  symbol: string;
+  instances: string[];
+  counts: { trades: number; portfolios: number; telemetry: number };
+  trades: LiveTrade[];
+  equity: {
+    t: number;
+    iso: string;
+    equity: number | null;
+    cumulative_return: number | null;
+    drawdown: number | null;
+    instance: string;
+  }[];
+  telemetry: Record<string, unknown>[];
+  summaries: Record<string, unknown>[];
+  decode_errors: { store: string; error: string }[];
+  start_ms: number | null;
+  end_ms: number | null;
+  market_source: string;
+  brackets?: {
+    attached: number;
+    recorded: number;
+    derived: number;
+    strategy: string;
+    parameters: Record<string, number | string>;
+    market_database: string | null;
+    market_bars: number;
+    method: string;
+  };
+}
+
+export interface UetsCommand {
+  id: string;
+  identity: string;
+  strategy: string;
+  selector: string;
+  mode: string;
+  asset?: string;
+  argv: string[];
+  execution_config: string | null;
+  log_path: string;
+  pid: number | null;
+  status: "running" | "completed" | "failed" | "cancelled";
+  started_at: string;
+  finished_at: string | null;
+  exit_code: number | null;
+  log?: { lines: string[]; size: number };
+}
+
+export interface UetsStatus {
+  engine: {
+    available: boolean;
+    binary: string | null;
+    build: string | null;
+    execution_config: string | null;
+    platform: string;
+    selectors: Record<string, string>;
+  };
+  commands: UetsCommand[];
+  strategies: Strategy[];
 }
 
 export interface LiveSessionDetail extends LiveSession {
@@ -307,6 +422,7 @@ export interface Strategy {
   versioned_location: string;
   origin?: "sodom" | "uets";
   read_only?: boolean;
+  engine_type?: string;
 }
 
 export interface StrategyList {
@@ -332,7 +448,7 @@ export interface CreateStrategyPayload {
 /* ----------------------------------------------------------------- research */
 
 export interface ExperimentMethod {
-  id: "cpcv" | "pwf" | "mc";
+  id: "cpcv" | "pwf" | "rpwf" | "mc";
   label: string;
   engine: string;
   supported: string[];
@@ -362,6 +478,7 @@ export interface ResearchCoverage {
 export interface ResearchOptions {
   methods: ExperimentMethod[];
   eligible_strategies: Strategy[];
+  engine_types: Record<string, string>;
   ineligible_strategies: (Strategy & { reason: string })[];
   resources: ResearchResources;
   coverage: Record<string, ResearchCoverage>;
@@ -500,8 +617,12 @@ export const api = {
   dataset: (id: string) => request<Dataset>(`/api/catalog/datasets/${encodeURIComponent(id)}`),
   sources: () => request<SourcesResponse>("/api/catalog/sources"),
 
-  candles: (p: { symbol: string; start: string; end: string; interval: number }) =>
+  candles: (p: { symbol: string; start: string; end: string; interval: number; dataset_id?: string }) =>
     request<CandleResponse>(`/api/chart/candles?${qs(p)}`),
+  databases: () =>
+    request<{ root: string; databases: DatabaseInfo[]; counts: Record<string, number> }>(
+      "/api/catalog/databases",
+    ),
   footprint: (p: { symbol: string; start: string; end: string; interval: number; tick: number }) =>
     request<FootprintResponse>(`/api/chart/footprint?${qs(p)}`),
   depth: (p: { symbol: string; start: string; end: string; buckets?: number }) =>
@@ -526,6 +647,39 @@ export const api = {
 
   sessions: () => request<{ sessions: LiveSession[] }>("/api/sessions"),
   session: (id: string) => request<LiveSessionDetail>(`/api/sessions/${encodeURIComponent(id)}`),
+
+  stores: () =>
+    request<{
+      root: string;
+      stores: (DatabaseInfo & { days: string[]; history: boolean })[];
+      playback_history: { root: string; days: string[] };
+    }>("/api/stores"),
+  storeSession: (p: { store: string; day: string; max_trades?: number; max_portfolios?: number }) =>
+    request<StoreSession>(`/api/stores/session?${qs(p)}`),
+  playbackHistory: () =>
+    request<{
+      root: string;
+      days: string[];
+      manifest: Record<string, unknown>;
+      stores: DatabaseInfo[];
+    }>("/api/playback-history"),
+  buildPlaybackHistory: (p: { source: string; day: string }) =>
+    request<{ record: Record<string, unknown>; days: string[] }>("/api/playback-history/build", {
+      method: "POST",
+      body: JSON.stringify(p),
+    }),
+
+  uets: () => request<UetsStatus>("/api/uets"),
+  uetsRun: (p: {
+    strategy: string;
+    selector: string;
+    replay_path?: string | null;
+    asset?: string;
+  }) =>
+    request<UetsCommand>("/api/uets/commands", { method: "POST", body: JSON.stringify(p) }),
+  uetsCommand: (id: string) => request<UetsCommand>(`/api/uets/commands/${encodeURIComponent(id)}`),
+  uetsStop: (id: string) =>
+    request<UetsCommand>(`/api/uets/commands/${encodeURIComponent(id)}/stop`, { method: "POST" }),
 
   strategies: (includeArchived = false) =>
     request<StrategyList>(`/api/strategies?${qs({ include_archived: includeArchived })}`),

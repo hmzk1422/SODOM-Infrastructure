@@ -327,13 +327,31 @@ fn research_candidates(rows: &[StateSpaceRow], settings: &Settings) -> Vec<(i64,
 }
 
 #[derive(Clone, Copy)]
-struct ExecutedTrade {
+struct PotentialTrade {
     entry_index: usize,
     exit_index: usize,
     side: f64,
     risk_fraction: f64,
+    net_return_r: f64,
 }
 
+#[derive(Clone, Copy)]
+struct ExecutedTrade {
+    entry_index: usize,
+    exit_index: usize,
+    side: f64,
+    notional: f64,
+    net_return_r: f64,
+}
+
+#[derive(Clone, Copy, Default)]
+struct HotFoldMetrics {
+    equity: f64,
+    peak: f64,
+    max_drawdown: f64,
+    r_sum: f64,
+    trades: usize,
+}
 #[derive(Clone, Copy)]
 struct PathMetrics {
     cumulative_return: f64,
@@ -392,12 +410,8 @@ fn evaluate_state_space_fold(
         .into());
     }
 
-    let mut trades = Vec::new();
-    let mut next_available_ms = i64::MIN;
+    let mut opportunities = Vec::new();
     for (candidate_time_ms, entry_index) in fold_candidates {
-        if candidate_time_ms < next_available_ms {
-            continue;
-        }
         let row = &rows[entry_index];
         if row.features.iter().any(|value| !value.is_finite()) {
             return Err(format!(
@@ -411,7 +425,7 @@ fn evaluate_state_space_fold(
             0.001
         }
         .max(0.001)
-            * 0.3;
+            * settings.trade.barrier_multiplier;
         if !(settings.trade.min_barrier_pct..=settings.trade.max_barrier_pct)
             .contains(&stop_fraction)
         {
@@ -434,7 +448,7 @@ fn evaluate_state_space_fold(
         if !row.price.is_finite() || row.price <= 0.0 {
             return Err(format!("invalid state-space execution_price at row {entry_index}").into());
         }
-        let target_fraction = stop_fraction * 10.0;
+        let target_fraction = stop_fraction * settings.trade.rr_ratio;
         let target = row.price * (1.0 + side * target_fraction);
         let stop = row.price * (1.0 - side * stop_fraction);
         let session_end = *session_ends
@@ -447,40 +461,49 @@ fn evaluate_state_space_fold(
             continue;
         }
         let mut exit_index = exit_limit;
+        let mut hit_target = false;
+        let mut hit_stop = false;
         for (future_index, future) in rows
             .iter()
             .enumerate()
             .take(exit_limit + 1)
             .skip(entry_index + 1)
         {
-            let hit_target = if side > 0.0 {
+            let future_hit_target = if side > 0.0 {
                 future.price >= target
             } else {
                 future.price <= target
             };
-            let hit_stop = if side > 0.0 {
+            let future_hit_stop = if side > 0.0 {
                 future.price <= stop
             } else {
                 future.price >= stop
             };
-            if hit_target || hit_stop {
+            if future_hit_target || future_hit_stop {
                 exit_index = future_index;
+                hit_target = future_hit_target;
+                hit_stop = future_hit_stop;
                 break;
             }
         }
-        trades.push(ExecutedTrade {
+        let fee_adjusted_r = (2.0 * fee_bps / 10_000.0) / stop_fraction;
+        let entry_price = row.price;
+        let exit_price = rows[exit_index].price;
+        let price_return = checked_relative_return(exit_price, entry_price, "trade price")?;
+        let net_return_r = if hit_target {
+            settings.trade.rr_ratio - fee_adjusted_r
+        } else if hit_stop {
+            -1.0 - fee_adjusted_r
+        } else {
+            (side * price_return - 2.0 * fee_bps / 10_000.0) / stop_fraction
+        };
+        opportunities.push(PotentialTrade {
             entry_index,
             exit_index,
             side,
             risk_fraction: stop_fraction,
+            net_return_r,
         });
-        let duration_seconds = rows[exit_index]
-            .timestamp_ms
-            .saturating_sub(row.timestamp_ms)
-            .max(0);
-        next_available_ms = candidate_time_ms
-            .saturating_add(duration_seconds)
-            .saturating_add(1_000);
     }
 
     let first_index = rows.partition_point(|row| row.timestamp_ms < fold.start_ms);
@@ -490,7 +513,7 @@ fn evaluate_state_space_fold(
         .map(|(_, index)| *index)
         .max()
         .unwrap_or(first_index);
-    let last_index = trades
+    let last_index = opportunities
         .iter()
         .map(|trade| trade.exit_index)
         .max()
@@ -505,69 +528,142 @@ fn evaluate_state_space_fold(
     }
 
     let fee_rate = fee_bps / 10_000.0;
+    let risk_pct = settings.trade.risk_pct_per_trade;
+    let max_leverage = settings.trade.max_leverage;
+    let lockout_ms = (settings.trade.lockout_seconds * 1_000.0) as i64;
+    let concurrency_cap = settings.trade.max_concurrent_positions;
+    let mut cash = starting_capital;
+    let mut trades = Vec::new();
+    let mut active: Vec<ExecutedTrade> = Vec::new();
+    let mut occupied_until_ms = Vec::new();
+    for opportunity in opportunities {
+        let candidate_time_ms = rows[opportunity.entry_index].timestamp_ms;
+        let mut remaining = Vec::with_capacity(active.len());
+        for trade in active.drain(..) {
+            if trade.exit_index <= opportunity.entry_index {
+                let entry_price = rows[trade.entry_index].price;
+                let exit_price = rows[trade.exit_index].price;
+                let price_return = checked_relative_return(exit_price, entry_price, "trade price")?;
+                cash += trade.notional * (trade.side * price_return - fee_rate);
+            } else {
+                remaining.push(trade);
+            }
+        }
+        active = remaining;
+        occupied_until_ms.retain(|until| candidate_time_ms < *until);
+        if concurrency_cap > 0 && occupied_until_ms.len() >= concurrency_cap {
+            continue;
+        }
+        if active.iter().any(|trade| trade.side != opportunity.side) {
+            continue;
+        }
+        let price = rows[opportunity.entry_index].price;
+        if !price.is_finite() || price <= 0.0 {
+            return Err(format!(
+                "invalid state-space execution_price at row {}",
+                opportunity.entry_index
+            )
+            .into());
+        }
+        let unrealized: f64 = active
+            .iter()
+            .map(|trade| {
+                let entry_price = rows[trade.entry_index].price;
+                trade.notional * trade.side * (price / entry_price - 1.0)
+            })
+            .sum();
+        let equity = cash + unrealized;
+        if !equity.is_finite() || equity <= 0.0 {
+            return Err("state-space sizing equity became non-positive or non-finite".into());
+        }
+        let gross_exposure: f64 = active
+            .iter()
+            .map(|trade| trade.notional * price / rows[trade.entry_index].price)
+            .sum();
+        let requested_notional = equity * risk_pct / opportunity.risk_fraction;
+        let available_notional = (equity * max_leverage - gross_exposure).max(0.0);
+        let notional = requested_notional.min(available_notional);
+        if !notional.is_finite() || notional <= 0.0 {
+            continue;
+        }
+        let trade = ExecutedTrade {
+            entry_index: opportunity.entry_index,
+            exit_index: opportunity.exit_index,
+            side: opportunity.side,
+            notional,
+            net_return_r: opportunity.net_return_r,
+        };
+        cash -= notional * fee_rate;
+        active.push(trade);
+        trades.push(trade);
+        if concurrency_cap > 0 {
+            let cooldown_ms = rows[opportunity.exit_index]
+                .timestamp_ms
+                .saturating_add(1_000)
+                .saturating_add(lockout_ms);
+            occupied_until_ms.push(cooldown_ms);
+        }
+    }
+
+    cash = starting_capital;
     let mut equity = starting_capital;
     let mut peak = starting_capital;
     let mut max_drawdown = 0.0_f64;
     let mut daily_returns: Vec<f64> = Vec::new();
     let mut day_start_equity = starting_capital;
     let mut current_day = rows[first_index].timestamp_ms.div_euclid(86_400_000);
-    let mut trade_returns = Vec::with_capacity(trades.len());
-    for trade in &trades {
-        let entry_price = rows[trade.entry_index].price;
-        let exit_price = rows[trade.exit_index].price;
-        let price_return = checked_relative_return(exit_price, entry_price, "trade price")?;
-        if !trade.risk_fraction.is_finite() || trade.risk_fraction <= 0.0 {
-            return Err("trade risk fraction must be positive and finite".into());
-        }
-        let net_return = trade.side * price_return - 2.0 * fee_rate;
-        trade_returns.push(net_return / trade.risk_fraction);
-    }
-    let mut active_side = 0.0;
+    let trade_returns = trades
+        .iter()
+        .map(|trade| trade.net_return_r)
+        .collect::<Vec<_>>();
+    let mut marked_positions: Vec<ExecutedTrade> = Vec::new();
     let mut trade_cursor = 0;
-    let mut previous_price = rows[first_index].price;
-    if !previous_price.is_finite() || previous_price <= 0.0 {
-        return Err(format!("invalid state-space price at row {first_index}").into());
-    }
-    for index in first_index + 1..=last_index {
-        let day = rows[index].timestamp_ms.div_euclid(86_400_000);
-        if day != current_day {
-            daily_returns.push(checked_relative_return(
-                equity,
-                day_start_equity,
-                "daily equity",
-            )?);
-            day_start_equity = equity;
-            current_day = day;
-        }
-        let mut current_side = active_side;
-        if trade_cursor < trades.len() && trades[trade_cursor].entry_index == index {
-            current_side = trades[trade_cursor].side;
-        }
-        if trade_cursor < trades.len() && trades[trade_cursor].exit_index == index {
-            current_side = 0.0;
+    for index in first_index..=last_index {
+        if index > first_index {
+            let day = rows[index].timestamp_ms.div_euclid(86_400_000);
+            if day != current_day {
+                daily_returns.push(checked_relative_return(
+                    equity,
+                    day_start_equity,
+                    "daily equity",
+                )?);
+                day_start_equity = equity;
+                current_day = day;
+            }
         }
         let price = rows[index].price;
         if !price.is_finite() || price <= 0.0 {
             return Err(format!("invalid state-space price at row {index}").into());
         }
-        let asset_return = if active_side != 0.0 {
-            active_side * checked_relative_return(price, previous_price, "market price")?
-        } else {
-            0.0
-        };
-        let turnover = (current_side - active_side).abs();
-        let portfolio_return = (asset_return - turnover * fee_rate).max(-0.999_999);
-        equity *= 1.0 + portfolio_return;
-        peak = peak.max(equity);
-        max_drawdown = max_drawdown.max((peak - equity) / peak);
-        previous_price = price;
-        active_side = current_side;
-        if trade_cursor < trades.len() && trades[trade_cursor].exit_index == index {
+        let mut remaining = Vec::with_capacity(marked_positions.len());
+        for trade in marked_positions.drain(..) {
+            if trade.exit_index == index {
+                let entry_price = rows[trade.entry_index].price;
+                let price_return = checked_relative_return(price, entry_price, "trade price")?;
+                cash += trade.notional * (trade.side * price_return - fee_rate);
+            } else {
+                remaining.push(trade);
+            }
+        }
+        marked_positions = remaining;
+        while trade_cursor < trades.len() && trades[trade_cursor].entry_index == index {
+            let trade = trades[trade_cursor];
+            cash -= trade.notional * fee_rate;
+            marked_positions.push(trade);
             trade_cursor += 1;
         }
-    }
-    if active_side != 0.0 {
-        equity *= 1.0 - fee_rate;
+        let unrealized: f64 = marked_positions
+            .iter()
+            .map(|trade| {
+                trade.notional * trade.side * (price / rows[trade.entry_index].price - 1.0)
+            })
+            .sum();
+        equity = cash + unrealized;
+        if !equity.is_finite() || equity <= 0.0 {
+            return Err("state-space portfolio equity became non-positive or non-finite".into());
+        }
+        peak = peak.max(equity);
+        max_drawdown = max_drawdown.max((peak - equity) / peak);
     }
     daily_returns.push(checked_relative_return(
         equity,
@@ -889,6 +985,7 @@ fn invalid_data(message: impl Into<String>) -> std::io::Error {
 /// schema the Python counterpart writes for the Python/Rust comparator.
 pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::error::Error>> {
     let mut args = args.into_iter();
+    let mut fold_number_override: Option<usize> = None;
     let mut current_symbol = std::env::var("PARITY_SYMBOL")
         .ok()
         .filter(|value| !value.is_empty())
@@ -911,6 +1008,13 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::er
     let mut is_matched_input = false;
     while let Some(argument) = args.next() {
         match argument.as_str() {
+            "--fold-number" => {
+                fold_number_override = Some(
+                    args.next()
+                        .ok_or("--fold-number requires a positive catalog fold number")?
+                        .parse::<usize>()?,
+                );
+            }
             "--state-space" => {
                 state_space_path = Some(PathBuf::from(
                     args.next().ok_or("--state-space requires a Parquet path")?,
@@ -1011,16 +1115,57 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::er
         if !files.is_empty() {
             return Err("--matched-root cannot be combined with --file".into());
         }
-        let symbol = current_symbol
-            .as_ref()
-            .ok_or("--symbol or PARITY_SYMBOL is required with --matched-root")?;
+        let symbol = if let Some(symbol) = current_symbol.as_ref() {
+            symbol.clone()
+        } else {
+            let root_name = root
+                .file_name()
+                .map(|name| name.to_string_lossy().to_ascii_uppercase())
+                .unwrap_or_default();
+            if root_name.len() > 2
+                && std::fs::read_dir(&root).ok().is_some_and(|entries| {
+                    entries
+                        .filter_map(|entry| entry.ok())
+                        .any(|entry| entry.file_name().to_string_lossy().starts_with("merged_"))
+                })
+            {
+                root_name
+            } else {
+                let mut symbols = std::fs::read_dir(&root)
+                    .map_err(|error| format!("read matched root {}: {error}", root.display()))?
+                    .filter_map(|entry| entry.ok())
+                    .filter(|entry| entry.path().is_dir())
+                    .filter_map(|entry| {
+                        let name = entry.file_name().to_string_lossy().to_ascii_uppercase();
+                        let symbol_dir = entry.path();
+                        let has_matched =
+                            std::fs::read_dir(&symbol_dir).ok().is_some_and(|entries| {
+                                entries.filter_map(|entry| entry.ok()).any(|entry| {
+                                    entry.file_name().to_string_lossy().starts_with("merged_")
+                                })
+                            });
+                        has_matched.then_some(name)
+                    })
+                    .collect::<Vec<_>>();
+                symbols.sort();
+                if symbols.len() != 1 {
+                    return Err(format!(
+                        "--symbol is required when matched root contains {} instruments: {}",
+                        symbols.len(),
+                        symbols.join(", ")
+                    )
+                    .into());
+                }
+                symbols.remove(0)
+            }
+        };
         let symbol_dir = if root
             .file_name()
-            .is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case(symbol))
+            .is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case(&symbol))
         {
             root
         } else {
-            root.join(symbol)
+            root.join(&symbol)
         };
         let entries = fs::read_dir(&symbol_dir)
             .map_err(|error| format!("read matched directory {}: {error}", symbol_dir.display()))?;
@@ -1095,10 +1240,14 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::er
         });
     }
     if let Some(path) = state_space_path {
-        return run_state_space(&path, &models, &settings);
+        return Err(format!(
+            "OFMR playback rejects cold state-space input {}. Playback must use historical merged data through the hot OFMR runtime.",
+            path.display()
+        ).into());
     }
     let emit_stdout = output_path.is_none();
     let parity_mode = !emit_stdout;
+    let emit_hot_metrics = emit_stdout && !parity_mode;
     let mut parity_output = if let Some(path) = output_path {
         if let Some(parent) = path
             .parent()
@@ -1116,12 +1265,66 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::er
     for (symbol, paths) in files {
         let rows = if is_matched_input {
             let mut ordered = Vec::new();
+            let first_ms = models
+                .iter()
+                .map(|model| model.start_ms)
+                .min()
+                .unwrap_or(i64::MIN);
+            let last_ms = models
+                .iter()
+                .map(|model| model.end_ms)
+                .max()
+                .unwrap_or(i64::MAX);
+            let first_day = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(first_ms)
+                .map(|value| value.format("%Y-%m-%d").to_string());
+            let final_day = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(last_ms)
+                .map(|value| value.format("%Y-%m-%d").to_string());
+            let mut loaded_files = 0usize;
             for path in paths {
+                if let (Some(day), Some(last_day)) = (first_day.as_ref(), final_day.as_ref()) {
+                    let name = path
+                        .file_name()
+                        .and_then(|value| value.to_str())
+                        .unwrap_or("");
+                    let date_match = name.contains(day)
+                        || name.contains(last_day)
+                        || name
+                            .strip_prefix("merged_")
+                            .and_then(|rest| rest.get(0..10))
+                            .is_some_and(|candidate| {
+                                candidate >= day.as_str() && candidate <= last_day.as_str()
+                            });
+                    if !date_match {
+                        continue;
+                    }
+                }
                 ordered.extend(load_matched_parquet(&path)?);
+                loaded_files += 1;
+                if loaded_files % 50 == 0 {
+                    eprintln!(
+                        "[hot-pwf] loaded {} matched files; decoded rows {}",
+                        loaded_files,
+                        ordered.len()
+                    );
+                }
             }
             ordered.sort_by_key(|(timestamp_ns, sequence, _)| (*timestamp_ns, *sequence));
+            let first_ms = models
+                .iter()
+                .map(|model| model.start_ms)
+                .min()
+                .unwrap_or(i64::MIN);
+            let last_ms = models
+                .iter()
+                .map(|model| model.end_ms)
+                .max()
+                .unwrap_or(i64::MAX);
             ordered
                 .into_iter()
+                .filter(|(timestamp_ns, _, _)| {
+                    let timestamp_ms = *timestamp_ns / 1_000_000;
+                    timestamp_ms >= first_ms && timestamp_ms <= last_ms
+                })
                 .map(|(_, _, row)| row)
                 .collect::<Vec<_>>()
         } else {
@@ -1153,6 +1356,28 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::er
         let mut barriers: Option<ActiveBarriers> = None;
         let mut active_fold: Option<usize> = None;
         let mut entry_timestamp_ms: Option<i64> = None;
+        let mut hot_entry_price = 0.0_f64;
+        let mut hot_stop_fraction = 0.0_f64;
+        let mut hot_notional = 0.0_f64;
+        let hot_starting_capital = std::env::var("UETS_STARTING_CAPITAL")
+            .ok()
+            .and_then(|value| value.parse::<f64>().ok())
+            .filter(|value| value.is_finite() && *value > 0.0)
+            .unwrap_or(10_000.0);
+        let hot_fee_bps = std::env::var("UETS_FEE_BPS")
+            .ok()
+            .and_then(|value| value.parse::<f64>().ok())
+            .filter(|value| value.is_finite() && *value >= 0.0)
+            .unwrap_or(0.0);
+        let mut hot_cash = hot_starting_capital;
+        let mut hot_fold = HotFoldMetrics {
+            equity: hot_cash,
+            peak: hot_cash,
+            max_drawdown: 0.0,
+            r_sum: 0.0,
+            trades: 0,
+        };
+        let mut hot_fold_metrics: BTreeMap<usize, HotFoldMetrics> = BTreeMap::new();
         let mut last_bid_price = None;
         let mut last_bid_amount = None;
         let mut last_ask_price = None;
@@ -1179,7 +1404,7 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::er
                 }
             }
 
-            let second = row.timestamp_ms.div_euclid(1_000);
+            let second = row.timestamp_ms.div_euclid(300_000) * 300;
             if current_second.is_some_and(|previous| previous != second) {
                 let bar_second =
                     current_second.ok_or("previous bar timestamp missing while closing a bar")?;
@@ -1189,6 +1414,17 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::er
                 ) && features_ready(&computed)
                 {
                     if active_fold != Some(fold_index) {
+                        if let Some(previous) = active_fold {
+                            hot_fold_metrics.insert(previous, hot_fold);
+                        }
+                        hot_cash = hot_starting_capital;
+                        hot_fold = HotFoldMetrics {
+                            equity: hot_cash,
+                            peak: hot_cash,
+                            max_drawdown: 0.0,
+                            r_sum: 0.0,
+                            trades: 0,
+                        };
                         position = Position::Flat;
                         parity_state.position = Position::Flat;
                         parity_state.entry_price = 0.0;
@@ -1244,6 +1480,15 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::er
                                     stop_fraction,
                                     target_fraction,
                                 ));
+                                let fee_rate = hot_fee_bps / 10_000.0;
+                                let notional = (hot_cash * settings.trade.risk_pct_per_trade
+                                    / stop_fraction)
+                                    .min(hot_cash * settings.trade.max_leverage)
+                                    .max(0.0);
+                                hot_cash -= notional * fee_rate;
+                                hot_entry_price = bar_mid;
+                                hot_stop_fraction = stop_fraction;
+                                hot_notional = notional;
                             }
                             (Position::Flat, Decision::EnterShort)
                                 if entry_allowed && barrier_allowed =>
@@ -1256,11 +1501,26 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::er
                                     stop_fraction,
                                     target_fraction,
                                 ));
+                                let fee_rate = hot_fee_bps / 10_000.0;
+                                let notional = (hot_cash * settings.trade.risk_pct_per_trade
+                                    / stop_fraction)
+                                    .min(hot_cash * settings.trade.max_leverage)
+                                    .max(0.0);
+                                hot_cash -= notional * fee_rate;
+                                hot_entry_price = bar_mid;
+                                hot_stop_fraction = stop_fraction;
+                                hot_notional = notional;
                             }
                             (Position::Long | Position::Short, Decision::Exit) => {
                                 position = Position::Flat;
                                 barriers = None;
+                                hot_notional = 0.0;
+                                hot_entry_price = 0.0;
+                                hot_stop_fraction = 0.0;
                                 entry_timestamp_ms = None;
+                                hot_notional = 0.0;
+                                hot_entry_price = 0.0;
+                                hot_stop_fraction = 0.0;
                             }
                             _ => {}
                         }
@@ -1274,19 +1534,6 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::er
                         Position::Long => 1,
                         Position::Short => -1,
                     };
-                    if emit_stdout {
-                        println!(
-                            "{}",
-                            serde_json::json!({
-                                "symbol": symbol,
-                                "fold": fold_index + 1,
-                                "timestamp_ms": bar_second * 1_000,
-                                "price": report_price,
-                                "position": side,
-                                "risk_fraction": risk,
-                            })
-                        );
-                    }
                     if let Some(writer) = parity_output.as_mut() {
                         write_parity_row(
                             writer,
@@ -1365,6 +1612,17 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::er
 
             if let Some(fold_index) = fold_at(&models, row.timestamp_ms) {
                 if active_fold != Some(fold_index) {
+                    if let Some(previous) = active_fold {
+                        hot_fold_metrics.insert(previous, hot_fold);
+                    }
+                    hot_cash = hot_starting_capital;
+                    hot_fold = HotFoldMetrics {
+                        equity: hot_cash,
+                        peak: hot_cash,
+                        max_drawdown: 0.0,
+                        r_sum: 0.0,
+                        trades: 0,
+                    };
                     position = Position::Flat;
                     parity_state.position = Position::Flat;
                     parity_state.entry_price = 0.0;
@@ -1381,6 +1639,27 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::er
                             >= settings.trade.label_horizon_seconds as i64 * 1_000
                     });
                     if barrier_hit || horizon_hit {
+                        if hot_notional > 0.0 && hot_entry_price > 0.0 {
+                            let side = if position == Position::Long {
+                                1.0
+                            } else {
+                                -1.0
+                            };
+                            let relative = (price / hot_entry_price - 1.0) * side;
+                            let fee_rate = hot_fee_bps / 10_000.0;
+                            hot_cash += hot_notional * (relative - fee_rate);
+                            hot_fold.r_sum +=
+                                (relative - 2.0 * fee_rate) / hot_stop_fraction.max(f64::EPSILON);
+                            hot_fold.trades += 1;
+                            hot_fold.equity = hot_cash;
+                            hot_fold.peak = hot_fold.peak.max(hot_fold.equity);
+                            hot_fold.max_drawdown = hot_fold
+                                .max_drawdown
+                                .max((hot_fold.peak - hot_fold.equity) / hot_fold.peak);
+                        }
+                        hot_notional = 0.0;
+                        hot_entry_price = 0.0;
+                        hot_stop_fraction = 0.0;
                         position = Position::Flat;
                         barriers = None;
                         entry_timestamp_ms = None;
@@ -1405,6 +1684,17 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::er
         ) && features_ready(&computed)
         {
             if active_fold != Some(fold_index) {
+                if let Some(previous) = active_fold {
+                    hot_fold_metrics.insert(previous, hot_fold);
+                }
+                hot_cash = hot_starting_capital;
+                hot_fold = HotFoldMetrics {
+                    equity: hot_cash,
+                    peak: hot_cash,
+                    max_drawdown: 0.0,
+                    r_sum: 0.0,
+                    trades: 0,
+                };
                 position = Position::Flat;
                 parity_state.position = Position::Flat;
                 parity_state.entry_price = 0.0;
@@ -1455,6 +1745,15 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::er
                             stop_fraction,
                             target_fraction,
                         ));
+                        let fee_rate = hot_fee_bps / 10_000.0;
+                        let notional = (hot_cash * settings.trade.risk_pct_per_trade
+                            / stop_fraction)
+                            .min(hot_cash * settings.trade.max_leverage)
+                            .max(0.0);
+                        hot_cash -= notional * fee_rate;
+                        hot_entry_price = bar_mid;
+                        hot_stop_fraction = stop_fraction;
+                        hot_notional = notional;
                     }
                     (Position::Flat, Decision::EnterShort) if entry_allowed && barrier_allowed => {
                         position = Position::Short;
@@ -1464,6 +1763,15 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::er
                             stop_fraction,
                             target_fraction,
                         ));
+                        let fee_rate = hot_fee_bps / 10_000.0;
+                        let notional = (hot_cash * settings.trade.risk_pct_per_trade
+                            / stop_fraction)
+                            .min(hot_cash * settings.trade.max_leverage)
+                            .max(0.0);
+                        hot_cash -= notional * fee_rate;
+                        hot_entry_price = bar_mid;
+                        hot_stop_fraction = stop_fraction;
+                        hot_notional = notional;
                     }
                     (Position::Long | Position::Short, Decision::Exit) => {
                         position = Position::Flat;
@@ -1481,19 +1789,6 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::er
                 Position::Long => 1,
                 Position::Short => -1,
             };
-            if emit_stdout {
-                println!(
-                    "{}",
-                    serde_json::json!({
-                        "symbol": symbol,
-                        "fold": fold_index + 1,
-                        "timestamp_ms": second * 1_000,
-                        "price": report_price,
-                        "position": side,
-                        "risk_fraction": risk,
-                    })
-                );
-            }
             if let Some(writer) = parity_output.as_mut() {
                 write_parity_row(
                     writer,
@@ -1504,6 +1799,32 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::er
                     risk,
                     &computed,
                 )?;
+            }
+        }
+        if emit_hot_metrics {
+            if let Some(fold_index) = active_fold {
+                hot_fold_metrics.insert(fold_index, hot_fold);
+            }
+            for (fold_index, metrics) in hot_fold_metrics {
+                let cumulative_return = (metrics.equity / hot_starting_capital) - 1.0;
+                let expectancy = if metrics.trades > 0 {
+                    metrics.r_sum / metrics.trades as f64
+                } else {
+                    0.0
+                };
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "cumulative_return": cumulative_return,
+                        "expectancy_per_trade": expectancy,
+                        "fold": fold_number_override.unwrap_or(fold_index + 1),
+                        "max_drawdown": metrics.max_drawdown,
+                        "sortino": 0.0,
+                        "trades": metrics.trades,
+                        "method": std::env::var("UETS_PLAYBACK_METHOD")
+                            .unwrap_or_else(|_| "pwf".to_string()),
+                    })
+                );
             }
         }
     }

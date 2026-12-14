@@ -5,6 +5,7 @@ import { useStore, type View } from "../store";
 const NAV: { id: View; label: string }[] = [
   { id: "strategy", label: "Strategy" },
   { id: "research", label: "Research" },
+  { id: "uets", label: "UETS" },
   { id: "data", label: "Data" },
   { id: "center", label: "Center" },
 ];

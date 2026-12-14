@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import glob
+import heapq
 import hashlib
 import json
 import os
@@ -795,6 +796,7 @@ def _reference_ofmr_walk_forward_metrics(
     X = frame.select(features).to_numpy()
     targets = frame["target"].to_numpy()
     stop = frame["stop_barrier"].to_numpy()
+    prices = frame["execution_price"].to_numpy()
     exit_bars = frame["bars_to_exit"].to_numpy()
     timed_out = frame["is_timeout"].to_numpy()
     raw_exit_return = frame["exit_ret"].to_numpy()
@@ -810,12 +812,6 @@ def _reference_ofmr_walk_forward_metrics(
     )
     fee_bps = float(playback.get("fee_bps", research.FEE_BPS))
     normalized -= (2.0 * fee_bps / 10_000.0) / (stop + research.EPS)
-    finite = np.isfinite(normalized)
-    if finite.any():
-        upper = float(np.nanquantile(normalized, 0.99))
-        lower = float(np.nanquantile(normalized, 0.01))
-        clip = max(abs(upper), abs(lower), research.RR_RATIO)
-        normalized = np.clip(normalized, -clip, clip)
 
     threshold = float(strategy_settings.get(
         "confidence_threshold",
@@ -849,24 +845,107 @@ def _reference_ofmr_walk_forward_metrics(
             trade_confidence, threshold, research.HYSTERESIS_BUFFER
         )
         selected: list[int] = []
-        next_available_ns = np.iinfo(np.int64).min
+        selected_returns: list[float] = []
+        active_until_ns: list[int] = []
+        concurrency_cap = int(research.MAX_CONCURRENT_POSITIONS)
+        cooldown_ns = max(0, int(research.LOCKOUT_SECONDS * 1_000_000_000))
+        max_leverage = float(ofmr_config.MAX_LEVERAGE)
+        realized_equity = [1.0]
+        pending_exits: list[tuple[int, int, int, float, float, int]] = []
+        open_positions: dict[int, tuple[int, float, float]] = {}
+        cash = 1.0
+        equity = 1.0
+        peak = 1.0
+        drawdown = 0.0
+        fee_rate = fee_bps / 10_000.0
         for local_index in local_signals:
             index = int(row_indices[int(local_index)])
             timestamp_ns = int(timestamps[index]) * timestamp_to_ns
-            if research.LOCKOUT_SECONDS > 0 and timestamp_ns < next_available_ns:
+            while pending_exits and pending_exits[0][0] <= timestamp_ns:
+                _, trade_id, exit_index, notional, side, entry_index = heapq.heappop(pending_exits)
+                entry_price = float(prices[entry_index])
+                exit_price = float(prices[exit_index])
+                cash += notional * (side * (exit_price / entry_price - 1.0) - fee_rate)
+                open_positions.pop(trade_id)
+                exit_price_for_mark = exit_price
+                equity = cash + sum(
+                    amount * position_side * (exit_price_for_mark / float(prices[position_entry]) - 1.0)
+                    for position_entry, amount, position_side in open_positions.values()
+                )
+                realized_equity.append(equity)
+                peak = max(peak, equity)
+                drawdown = max(drawdown, (peak - equity) / peak)
+            active_until_ns = [expiry for expiry in active_until_ns if timestamp_ns < expiry]
+            if concurrency_cap > 0 and len(active_until_ns) >= concurrency_cap:
                 continue
             if not research.MIN_BARRIER_PCT <= stop[index] <= research.MAX_BARRIER_PCT:
                 continue
             if not np.isfinite(normalized[index]):
                 continue
+            mark_price = float(prices[index])
+            if not np.isfinite(mark_price) or mark_price <= 0.0:
+                raise ValueError(f"invalid OFMR execution price at row {index}")
+            unrealized = sum(
+                amount * position_side * (mark_price / float(prices[position_entry]) - 1.0)
+                for position_entry, amount, position_side in open_positions.values()
+            )
+            equity = cash + unrealized
+            if not np.isfinite(equity) or equity <= 0.0:
+                raise ValueError("OFMR playback equity became non-positive or non-finite")
+            open_notional = sum(
+                amount * mark_price / float(prices[position_entry])
+                for position_entry, amount, _ in open_positions.values()
+            )
+            requested_notional = equity * risk_pct / float(stop[index])
+            available_notional = max(0.0, equity * max_leverage - open_notional)
+            notional = min(requested_notional, available_notional)
+            if notional <= 0.0:
+                continue
             selected.append(index)
-            if research.LOCKOUT_SECONDS > 0:
+            selected_returns.append(float(normalized[index]))
+            if concurrency_cap > 0:
                 duration = int(exit_bars[index]) + 1
-                next_available_ns = timestamp_ns + duration * 1_000_000_000
-        trade_returns = np.asarray([normalized[index] for index in selected], dtype=np.float64)
-        equity = np.concatenate(([1.0], np.cumprod(1.0 + trade_returns * risk_pct)))
-        peaks = np.maximum.accumulate(equity)
-        drawdown = np.max((peaks - equity) / peaks) if len(equity) else 0.0
+                active_until_ns.append(
+                    timestamp_ns + duration * 1_000_000_000 + cooldown_ns
+                )
+            exit_ns = timestamp_ns + (int(exit_bars[index]) + 1) * 1_000_000_000
+            trade_id = len(selected)
+            side = float(sides[index])
+            open_positions[trade_id] = (index, notional, side)
+            cash -= notional * fee_rate
+            equity = cash + unrealized
+            realized_equity.append(equity)
+            peak = max(peak, equity)
+            drawdown = max(drawdown, (peak - equity) / peak)
+            exit_index = int(np.searchsorted(
+                timestamps * timestamp_to_ns, exit_ns, side="left"
+            ))
+            exit_index = min(exit_index, len(prices) - 1)
+            heapq.heappush(
+                pending_exits,
+                (
+                    exit_ns,
+                    trade_id,
+                    exit_index,
+                    notional,
+                    side,
+                    index,
+                ),
+            )
+        while pending_exits:
+            _, trade_id, exit_index, notional, side, entry_index = heapq.heappop(pending_exits)
+            entry_price = float(prices[entry_index])
+            exit_price = float(prices[exit_index])
+            cash += notional * (side * (exit_price / entry_price - 1.0) - fee_rate)
+            open_positions.pop(trade_id)
+            equity = cash + sum(
+                amount * position_side * (exit_price / float(prices[position_entry]) - 1.0)
+                for position_entry, amount, position_side in open_positions.values()
+            )
+            realized_equity.append(equity)
+            peak = max(peak, equity)
+            drawdown = max(drawdown, (peak - equity) / peak)
+        trade_returns = np.asarray(selected_returns, dtype=np.float64)
         if len(trade_returns):
             downside = np.minimum(trade_returns, 0.0)
             downside_dev = float(np.sqrt(np.mean(downside * downside)))
@@ -879,12 +958,14 @@ def _reference_ofmr_walk_forward_metrics(
             sortino = 0.0
             expectation = 0.0
         results.append(PathMetrics(
-            cumulative_return=float(equity[-1] - 1.0),
+            cumulative_return=float(equity - 1.0),
             expectancy_per_trade=expectation,
             max_drawdown=float(drawdown),
             sortino=sortino,
             trades=len(trade_returns),
-            equity_path=tuple(float(value) for value in _downsample(equity, 80)),
+            equity_path=tuple(float(value) for value in _downsample(
+                np.asarray(realized_equity, dtype=np.float64), 80
+            )),
             trade_returns=tuple(float(value) for value in trade_returns),
         ))
     return results

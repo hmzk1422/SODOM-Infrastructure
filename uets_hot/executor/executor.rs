@@ -48,7 +48,6 @@ fn default_out_dir() -> String {
         .to_string()
 }
 
-
 /// `executor.rs` is the only place that decides which bundle runs. A
 /// selection swaps the whole [`LiveStrategy`] — state builder
 /// (`state_builder.rs`) and feature builder (`compute_feature.rs`) travel
@@ -143,7 +142,7 @@ fn print_help() {
          \x20                         research runs before any requested live instances
          \x20                         live flag: --reuse-rocksdb resumes the last run session\n\
          \x20 playback [--config PATH] run offline research evaluation (reports only)\n\
-         \x20 playback --folds SYMBOL   OFMR purged walk-forward folds over merged\n\
+         \x20 playback ofmr@pwf        Purged walk-forward through the Rust hot OFMR playback runner\n\
          \x20                         Parquet (historical-parquet playback source)\n\
          \x20 replay SYMBOL INSTANCE... [--path FILE]\n\
          \x20                         feed a recorded capture into the strategy\n\
@@ -371,6 +370,279 @@ fn run_playback_results_tui(result_dirs: &[PathBuf]) -> Result<(), String> {
         .map_err(|error| format!("playback TUI failed: {error}"))
 }
 
+fn option_value(rest: &[String], name: &str) -> Option<String> {
+    let equals = format!("{name}=");
+    rest.iter()
+        .find_map(|argument| argument.strip_prefix(&equals).map(str::to_string))
+        .or_else(|| {
+            rest.iter()
+                .position(|argument| argument == name)
+                .and_then(|index| rest.get(index + 1))
+                .cloned()
+        })
+}
+
+fn collect_fold_combinations(
+    fold_count: usize,
+    test_splits: usize,
+    start: usize,
+    current: &mut Vec<usize>,
+    output: &mut Vec<Vec<usize>>,
+    max_combinations: usize,
+) {
+    if output.len() >= max_combinations {
+        return;
+    }
+    if current.len() == test_splits {
+        output.push(current.clone());
+        return;
+    }
+    for index in start..fold_count {
+        current.push(index);
+        collect_fold_combinations(
+            fold_count,
+            test_splits,
+            index + 1,
+            current,
+            output,
+            max_combinations,
+        );
+        current.pop();
+        if output.len() >= max_combinations {
+            return;
+        }
+    }
+}
+
+fn run_direct_pwf(rest: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    let matched_root = option_value(rest, "--matched-root")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| uets::runtime_paths::workspace_root().join("uets_db/matched"));
+    let symbol = if let Some(symbol) = option_value(rest, "--symbol") {
+        symbol.to_ascii_uppercase()
+    } else {
+        let mut symbols = std::fs::read_dir(&matched_root)?
+            .filter_map(|entry| entry.ok())
+            .filter(|entry| entry.path().is_dir())
+            .filter_map(|entry| {
+                let name = entry.file_name().to_string_lossy().to_ascii_uppercase();
+                let has_matched = std::fs::read_dir(entry.path()).ok().is_some_and(|entries| {
+                    entries
+                        .filter_map(|item| item.ok())
+                        .any(|item| item.file_name().to_string_lossy().starts_with("merged_"))
+                });
+                has_matched.then_some(name)
+            })
+            .collect::<Vec<_>>();
+        symbols.sort();
+        symbols.dedup();
+        if symbols.len() == 1 {
+            symbols.remove(0)
+        } else if symbols.is_empty() {
+            return Err(format!(
+                "matched root {} contains no instrument directories",
+                matched_root.display()
+            )
+            .into());
+        } else {
+            return Err(format!(
+                "matched root {} contains multiple instruments: {}; pass --symbol",
+                matched_root.display(),
+                symbols.join(", ")
+            )
+            .into());
+        }
+    };
+    let catalog_path = option_value(rest, "--catalog")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            uets::runtime_paths::workspace_root().join("build/walkforward_models/catalog.json")
+        });
+    if !catalog_path.is_absolute() {
+        let catalog_path = uets::runtime_paths::workspace_root().join(catalog_path);
+        return run_direct_pwf_catalog(&symbol, &matched_root, &catalog_path);
+    }
+    run_direct_pwf_catalog(&symbol, &matched_root, &catalog_path)
+}
+
+fn run_fold_invocation(
+    base_args: &[String],
+    fold_specs: &[(i64, i64, PathBuf, u64)],
+    display_fold: Option<usize>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut args = base_args.to_vec();
+    if let Some(fold) = display_fold {
+        args.extend(["--fold-number".to_string(), fold.to_string()]);
+    }
+    for (start_ms, end_ms, model_path, test_rows) in fold_specs {
+        args.extend([
+            "--fold-model".to_string(),
+            start_ms.to_string(),
+            end_ms.to_string(),
+            model_path.display().to_string(),
+            "--fold-test-rows".to_string(),
+            test_rows.to_string(),
+        ]);
+    }
+    uets::playback::ofmr::run(args)
+}
+
+fn run_direct_pwf_catalog(
+    symbol: &str,
+    matched_root: &std::path::Path,
+    catalog_path: &std::path::Path,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let catalog = serde_json::from_slice::<serde_json::Value>(
+        &std::fs::read(catalog_path)
+            .map_err(|error| format!("read PWF catalog {}: {error}", catalog_path.display()))?,
+    )
+    .map_err(|error| format!("parse PWF catalog {}: {error}", catalog_path.display()))?;
+    let models = catalog
+        .get("models")
+        .and_then(serde_json::Value::as_array)
+        .ok_or_else(|| format!("PWF catalog {} has no models array", catalog_path.display()))?;
+    if models.is_empty() {
+        return Err(format!("PWF catalog {} has no fold models", catalog_path.display()).into());
+    }
+
+    let base_args = vec![
+        "--symbol".to_string(),
+        symbol.to_string(),
+        "--matched-root".to_string(),
+        matched_root.display().to_string(),
+    ];
+    let mut fold_specs: Vec<(i64, i64, PathBuf, u64)> = Vec::new();
+    for model in models {
+        let fold_model = model
+            .get("model")
+            .and_then(serde_json::Value::as_str)
+            .ok_or("PWF catalog fold has no model")?;
+        let model_path = if std::path::Path::new(fold_model).is_absolute() {
+            PathBuf::from(fold_model)
+        } else {
+            catalog_path
+                .parent()
+                .unwrap_or_else(|| std::path::Path::new("."))
+                .join(fold_model)
+        };
+        let start_ms = model
+            .get("test_start_ms")
+            .and_then(serde_json::Value::as_i64)
+            .ok_or("PWF catalog fold has no test_start_ms")?;
+        let end_ms = model
+            .get("test_end_ms")
+            .and_then(serde_json::Value::as_i64)
+            .ok_or("PWF catalog fold has no test_end_ms")?;
+        let test_rows = model
+            .get("test_rows")
+            .and_then(serde_json::Value::as_u64)
+            .ok_or("PWF catalog fold has no test_rows")?;
+        if !model_path.is_file() {
+            return Err(format!("PWF fold model not found: {}", model_path.display()).into());
+        }
+        fold_specs.push((start_ms, end_ms, model_path, test_rows));
+    }
+
+    let method = std::env::var("UETS_PLAYBACK_METHOD").unwrap_or_else(|_| "pwf".to_string());
+    match method.as_str() {
+        "pwf" => {
+            for (fold_index, fold) in fold_specs.iter().enumerate() {
+                run_fold_invocation(&base_args, std::slice::from_ref(fold), Some(fold_index + 1))?;
+            }
+            Ok(())
+        }
+        "rpwf" => {
+            let seed = std::env::var("UETS_RPWF_SEED")
+                .ok()
+                .and_then(|value| value.parse::<u64>().ok())
+                .unwrap_or(84);
+            let iterations = std::env::var("UETS_RPWF_ITERATIONS")
+                .ok()
+                .and_then(|value| value.parse::<usize>().ok())
+                .unwrap_or(8);
+            let mut state = seed;
+            for iteration in 0..iterations {
+                let sample_count = (1
+                    + ((state % fold_specs.len() as u64) as usize)
+                        .clamp(1, fold_specs.len().min(4)))
+                .min(fold_specs.len());
+                state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+                let offset = ((state % fold_specs.len() as u64) as usize)
+                    .min(fold_specs.len().saturating_sub(sample_count));
+                let selected = &fold_specs[offset..offset + sample_count];
+                println!(
+                    "{{\"method\":\"rpwf\",\"rpwf_iteration\":{},\"folds\":{}}}",
+                    iteration + 1,
+                    selected.len()
+                );
+                for fold in selected {
+                    run_fold_invocation(&base_args, std::slice::from_ref(fold), None)?;
+                }
+            }
+            Ok(())
+        }
+        "cpcv" => {
+            let test_splits = std::env::var("UETS_CPCV_TEST_SPLITS")
+                .ok()
+                .and_then(|value| value.parse::<usize>().ok())
+                .unwrap_or(2)
+                .clamp(1, fold_specs.len());
+            if fold_specs.len() < test_splits {
+                return Err("CPCV has fewer folds than test splits".into());
+            }
+            let max_combinations = std::env::var("UETS_CPCV_MAX_PATHS")
+                .ok()
+                .and_then(|value| value.parse::<usize>().ok())
+                .unwrap_or(100);
+            let mut combinations = Vec::new();
+            collect_fold_combinations(
+                fold_specs.len(),
+                test_splits,
+                0,
+                &mut Vec::new(),
+                &mut combinations,
+                max_combinations,
+            );
+            for (combination, indices) in combinations.iter().enumerate() {
+                let selected = indices
+                    .iter()
+                    .map(|&index| fold_specs[index].clone())
+                    .collect::<Vec<_>>();
+                println!(
+                    "{{\"method\":\"cpcv\",\"cpcv_combination\":{},\"folds\":{}}}",
+                    combination + 1,
+                    selected.len()
+                );
+                run_fold_invocation(&base_args, &selected, None)?;
+            }
+            Ok(())
+        }
+        "mc" => {
+            let paths = std::env::var("UETS_MC_PATHS")
+                .ok()
+                .and_then(|value| value.parse::<usize>().ok())
+                .unwrap_or(20);
+            let seed = std::env::var("UETS_MC_SEED")
+                .ok()
+                .and_then(|value| value.parse::<u64>().ok())
+                .unwrap_or(84);
+            let mut state = seed;
+            for path in 0..paths {
+                state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+                let index = (state as usize) % fold_specs.len();
+                println!(
+                    "{{\"method\":\"mc\",\"mc_path\":{},\"fold\":{}}}",
+                    path + 1,
+                    index + 1
+                );
+                run_fold_invocation(&base_args, std::slice::from_ref(&fold_specs[index]), None)?;
+            }
+            Ok(())
+        }
+        other => Err(format!("unsupported Rust playback method: {other}").into()),
+    }
+}
+
 fn run_playback(args: &[String]) -> ExitCode {
     let (code, stdout) = execute_playback(args);
     print!("{stdout}");
@@ -409,9 +681,7 @@ fn configured_research_method() -> Result<String, String> {
         .unwrap_or("purged_walk_forward");
     match method.to_ascii_lowercase().as_str() {
         "pwf" | "purged_walk_forward" => Ok("purged_walk_forward".into()),
-        "rpwf" | "randomized_purged_walk_forward" => {
-            Ok("randomized_purged_walk_forward".into())
-        }
+        "rpwf" | "randomized_purged_walk_forward" => Ok("randomized_purged_walk_forward".into()),
         "mc" | "parametric_monte_carlo" => Ok("parametric_monte_carlo".into()),
         "cpcv" => Ok("cpcv".into()),
         other => Err(format!(
@@ -3937,10 +4207,67 @@ fn main() -> ExitCode {
             };
         }
         "playback" => {
-            // Playback mode's historical-Parquet fold evaluation: the same
-            // OFMR feature/model/barrier pipeline the live worker uses, run
-            // one model per purged walk-forward fold. It is a data source of
-            // playback, never a separate executable.
+            if rest.first().is_some_and(|argument| argument.contains('@')) {
+                let selector = rest.first().map(String::as_str).unwrap_or_default();
+                let method = selector
+                    .split_once('@')
+                    .map(|(_, method)| method.to_ascii_lowercase());
+                return match method.as_deref() {
+                    Some("pwf") | Some("purged_walk_forward") => {
+                        unsafe {
+                            std::env::set_var("UETS_PLAYBACK_METHOD", "pwf");
+                        }
+                        match run_direct_pwf(&rest) {
+                            Ok(()) => ExitCode::SUCCESS,
+                            Err(error) => {
+                                eprintln!("{error}");
+                                ExitCode::FAILURE
+                            }
+                        }
+                    }
+                    Some("rpwf") => {
+                        unsafe {
+                            std::env::set_var("UETS_PLAYBACK_METHOD", "rpwf");
+                        }
+                        match run_direct_pwf(&rest) {
+                            Ok(()) => ExitCode::SUCCESS,
+                            Err(error) => {
+                                eprintln!("{error}");
+                                ExitCode::FAILURE
+                            }
+                        }
+                    }
+                    Some("cpcv") => {
+                        unsafe {
+                            std::env::set_var("UETS_PLAYBACK_METHOD", "cpcv");
+                        }
+                        match run_direct_pwf(&rest) {
+                            Ok(()) => ExitCode::SUCCESS,
+                            Err(error) => {
+                                eprintln!("{error}");
+                                ExitCode::FAILURE
+                            }
+                        }
+                    }
+                    Some("mc") => {
+                        unsafe {
+                            std::env::set_var("UETS_PLAYBACK_METHOD", "mc");
+                        }
+                        match run_direct_pwf(&rest) {
+                            Ok(()) => ExitCode::SUCCESS,
+                            Err(error) => {
+                                eprintln!("{error}");
+                                ExitCode::FAILURE
+                            }
+                        }
+                    }
+                    _ => {
+                        eprintln!("usage: dev_test playback <strategy>@pwf|rpwf|cpcv|mc");
+                        ExitCode::FAILURE
+                    }
+                };
+            }
+            // Legacy explicit fold form kept for internal parity scripts.
             if rest.first().is_some_and(|argument| argument == "--folds") {
                 return match uets::playback::ofmr::run(rest[1..].iter().cloned()) {
                     Ok(()) => ExitCode::SUCCESS,
@@ -4146,11 +4473,12 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod strategy_instance_tests {
     use super::{
-        DashboardInstanceState, DbKind, QueryFilter, UetsDb, apply_supervisor_errors, daily_layout,
-        cmd_db_verify_checkpoint, execute_artifact_moves, legacy_worker_instance_hints,
-        migration_control_dir, parse_strategy_instance, partition, plan_legacy_artifact_moves,
-        read_dashboard_instances, require_all_db_kinds, restore_current_session_marker,
-        split_run_requests, validate_playback_run_requests, write_dashboard_instances,
+        DashboardInstanceState, DbKind, QueryFilter, UetsDb, apply_supervisor_errors,
+        cmd_db_verify_checkpoint, daily_layout, execute_artifact_moves,
+        legacy_worker_instance_hints, migration_control_dir, parse_strategy_instance, partition,
+        plan_legacy_artifact_moves, read_dashboard_instances, require_all_db_kinds,
+        restore_current_session_marker, split_run_requests, validate_playback_run_requests,
+        write_dashboard_instances,
     };
 
     #[test]

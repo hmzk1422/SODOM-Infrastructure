@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { fmt } from "../api";
 import { TIMEFRAMES, useStore } from "../store";
 
@@ -18,6 +19,8 @@ export function ChartToolbar() {
     reload,
     shiftWindow,
     range,
+    session,
+    trades,
   } = useStore();
 
   const lastBar = hoveredBar ?? candles?.bars.at(-1) ?? null;
@@ -26,7 +29,19 @@ export function ChartToolbar() {
   const changePct = lastBar && prev && prev.c ? (change / prev.c) * 100 : 0;
 
   const market = sources?.market ?? [];
-  const totalSources = market.length + (sources?.playbacks.length ?? 0) + (sources?.sessions.length ?? 0);
+  const sessions = sources?.sessions ?? [];
+  const totalSources = market.length + (sources?.playbacks.length ?? 0) + sessions.length;
+
+  // Session days are grouped by the store they were discovered in, so a new
+  // store (a backup, a fresh playback run, ...) appears as its own group.
+  const storeGroups = useMemo(() => {
+    const grouped = new Map<string, typeof sessions>();
+    for (const option of sessions) {
+      const key = option.store ?? (option.id.split(":").slice(0, -1).join(":") || "store");
+      grouped.set(key, [...(grouped.get(key) ?? []), option]);
+    }
+    return [...grouped.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [sessions]);
 
   return (
     <div className="chart-toolbar">
@@ -34,32 +49,33 @@ export function ChartToolbar() {
         className="select"
         value={sourceId ?? ""}
         onChange={(event) => selectSource(event.target.value)}
-        title="Data source"
-        style={{ maxWidth: 340 }}
+        title="Data source — every database discovered under uets_db"
+        style={{ maxWidth: 380 }}
       >
         {market.length > 0 ? (
-          <optgroup label="Market datasets">
+          <optgroup label={`Market databases (${market.length})`}>
             {market.map((option) => (
               <option key={option.id} value={option.id}>
-                {option.symbol} · {option.label.replace(/^.*?·\s*/, "")}
+                {option.symbol ?? "?"} · {option.label.replace(/^.*?·\s*/, "")}
+                {option.coverage ? ` · ${option.coverage.start}…${option.coverage.end}` : ""}
               </option>
             ))}
           </optgroup>
         ) : null}
+        {storeGroups.map(([store, options]) => (
+          <optgroup key={store} label={`${store} · session stores (${options.length})`}>
+            {options.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label} · {option.symbol ?? ""} · trades + bracket
+              </option>
+            ))}
+          </optgroup>
+        ))}
         {sources?.playbacks.length ? (
-          <optgroup label={`Playback studies (${sources.playbacks.length}) — results only`}>
+          <optgroup label={`Research runs (${sources.playbacks.length}) — open in Research`}>
             {sources.playbacks.slice(0, 60).map((option) => (
-              <option key={option.id} value={`playback:${option.id}`} disabled>
+              <option key={option.id} value={`run:${option.id}`} disabled>
                 {option.strategy} · {option.method} · {option.created_at_utc?.slice(0, 10) ?? ""}
-              </option>
-            ))}
-          </optgroup>
-        ) : null}
-        {sources?.sessions.length ? (
-          <optgroup label={`Live sessions (${sources.sessions.length})`}>
-            {sources.sessions.map((option) => (
-              <option key={option.id} value={`live:${option.id}`} disabled>
-                {option.label} · chart unavailable
               </option>
             ))}
           </optgroup>
@@ -163,6 +179,13 @@ export function ChartToolbar() {
           <span className="faint">no bar</span>
         )}
       </div>
+
+      {session ? (
+        <div className="pill accent" title={session.brackets?.method}>
+          {session.store} · {session.day} · {trades.length.toLocaleString("en-US")} trades ·{" "}
+          {session.brackets ? `${session.brackets.derived} derived brackets` : "no brackets"}
+        </div>
+      ) : null}
 
       <div className="pill" title="Loaded window (UTC)">
         {range ? `${fmt.dateTime(range.start)} → ${fmt.dateTime(range.end)}` : "—"}

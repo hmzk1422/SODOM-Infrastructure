@@ -8,6 +8,12 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    // Never watch the Rust build output: `tauri dev` compiles src-tauri
+    // while Vite runs, and chokidar on Windows dies with EBUSY trying to
+    // watch locked .exe files under src-tauri/target/.
+    watch: {
+      ignored: ["**/src-tauri/target/**", "**/node_modules/**"],
+    },
     proxy: {
       "/api": {
         target: "http://127.0.0.1:8787",

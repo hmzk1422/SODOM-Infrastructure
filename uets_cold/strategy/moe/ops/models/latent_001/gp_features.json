@@ -1,37 +1,10 @@
 {
   "schema_version": 1,
   "latent_id": "latent_001",
-  "note": "Each feature is only defined while the regime router outputs this latent_id.",
+  "note": "Features are selected globally by the Rust GP and shared across latent states.",
   "input_terminals": [
     {
-      "name": "x__depth_imbalance_5",
-      "source_column": "depth_imbalance_5",
-      "pre_transform": "identity",
-      "normalization": "causal_rolling_zscore",
-      "window": 500,
-      "min_periods": 50,
-      "clip_z": 8.0
-    },
-    {
-      "name": "x__flow_price_efficiency_z_5",
-      "source_column": "flow_price_efficiency_z_5",
-      "pre_transform": "identity",
-      "normalization": "causal_rolling_zscore",
-      "window": 500,
-      "min_periods": 50,
-      "clip_z": 8.0
-    },
-    {
-      "name": "x__htf_rsi_d2_signal",
-      "source_column": "htf_rsi_d2_signal",
-      "pre_transform": "identity",
-      "normalization": "causal_rolling_zscore",
-      "window": 500,
-      "min_periods": 50,
-      "clip_z": 8.0
-    },
-    {
-      "name": "x__log_return__price_close",
+      "name": "price_close",
       "source_column": "price_close",
       "pre_transform": "log_return",
       "normalization": "causal_rolling_zscore",
@@ -40,8 +13,8 @@
       "clip_z": 8.0
     },
     {
-      "name": "x__microprice_displacement",
-      "source_column": "microprice_displacement",
+      "name": "htf_rsi_2",
+      "source_column": "htf_rsi_2",
       "pre_transform": "identity",
       "normalization": "causal_rolling_zscore",
       "window": 500,
@@ -49,151 +22,16 @@
       "clip_z": 8.0
     },
     {
-      "name": "x__ofi_z_20",
-      "source_column": "ofi_z_20",
-      "pre_transform": "identity",
+      "name": "htf_d2_price_ewm3",
+      "source_column": "htf_d2_price_ewm3",
+      "pre_transform": "log_return",
       "normalization": "causal_rolling_zscore",
       "window": 500,
       "min_periods": 50,
       "clip_z": 8.0
     },
     {
-      "name": "x__ofi_z_5",
-      "source_column": "ofi_z_5",
-      "pre_transform": "identity",
-      "normalization": "causal_rolling_zscore",
-      "window": 500,
-      "min_periods": 50,
-      "clip_z": 8.0
-    },
-    {
-      "name": "x__raw__depth_imbalance_10",
-      "source_column": "raw__depth_imbalance_10",
-      "pre_transform": "identity",
-      "normalization": "causal_rolling_zscore",
-      "window": 500,
-      "min_periods": 50,
-      "clip_z": 8.0
-    },
-    {
-      "name": "x__raw__depth_imbalance_16",
-      "source_column": "raw__depth_imbalance_16",
-      "pre_transform": "identity",
-      "normalization": "causal_rolling_zscore",
-      "window": 500,
-      "min_periods": 50,
-      "clip_z": 8.0
-    },
-    {
-      "name": "x__raw__depth_imbalance_17",
-      "source_column": "raw__depth_imbalance_17",
-      "pre_transform": "identity",
-      "normalization": "causal_rolling_zscore",
-      "window": 500,
-      "min_periods": 50,
-      "clip_z": 8.0
-    },
-    {
-      "name": "x__raw__depth_imbalance_18",
-      "source_column": "raw__depth_imbalance_18",
-      "pre_transform": "identity",
-      "normalization": "causal_rolling_zscore",
-      "window": 500,
-      "min_periods": 50,
-      "clip_z": 8.0
-    },
-    {
-      "name": "x__raw__depth_imbalance_4",
-      "source_column": "raw__depth_imbalance_4",
-      "pre_transform": "identity",
-      "normalization": "causal_rolling_zscore",
-      "window": 500,
-      "min_periods": 50,
-      "clip_z": 8.0
-    },
-    {
-      "name": "x__raw__depth_log_11",
-      "source_column": "raw__depth_log_11",
-      "pre_transform": "identity",
-      "normalization": "causal_rolling_zscore",
-      "window": 500,
-      "min_periods": 50,
-      "clip_z": 8.0
-    },
-    {
-      "name": "x__raw__depth_log_13",
-      "source_column": "raw__depth_log_13",
-      "pre_transform": "identity",
-      "normalization": "causal_rolling_zscore",
-      "window": 500,
-      "min_periods": 50,
-      "clip_z": 8.0
-    },
-    {
-      "name": "x__raw__depth_log_17",
-      "source_column": "raw__depth_log_17",
-      "pre_transform": "identity",
-      "normalization": "causal_rolling_zscore",
-      "window": 500,
-      "min_periods": 50,
-      "clip_z": 8.0
-    },
-    {
-      "name": "x__raw__depth_log_2",
-      "source_column": "raw__depth_log_2",
-      "pre_transform": "identity",
-      "normalization": "causal_rolling_zscore",
-      "window": 500,
-      "min_periods": 50,
-      "clip_z": 8.0
-    },
-    {
-      "name": "x__raw__depth_log_20",
-      "source_column": "raw__depth_log_20",
-      "pre_transform": "identity",
-      "normalization": "causal_rolling_zscore",
-      "window": 500,
-      "min_periods": 50,
-      "clip_z": 8.0
-    },
-    {
-      "name": "x__raw__queue_imbalance",
-      "source_column": "raw__queue_imbalance",
-      "pre_transform": "identity",
-      "normalization": "causal_rolling_zscore",
-      "window": 500,
-      "min_periods": 50,
-      "clip_z": 8.0
-    },
-    {
-      "name": "x__raw__signed_trade_flow",
-      "source_column": "raw__signed_trade_flow",
-      "pre_transform": "identity",
-      "normalization": "causal_rolling_zscore",
-      "window": 500,
-      "min_periods": 50,
-      "clip_z": 8.0
-    },
-    {
-      "name": "x__raw__trade_direction",
-      "source_column": "raw__trade_direction",
-      "pre_transform": "identity",
-      "normalization": "causal_rolling_zscore",
-      "window": 500,
-      "min_periods": 50,
-      "clip_z": 8.0
-    },
-    {
-      "name": "x__sell_notional_z_5",
-      "source_column": "sell_notional_z_5",
-      "pre_transform": "identity",
-      "normalization": "causal_rolling_zscore",
-      "window": 500,
-      "min_periods": 50,
-      "clip_z": 8.0
-    },
-    {
-      "name": "x__trade_imbalance_1",
+      "name": "trade_imbalance_1",
       "source_column": "trade_imbalance_1",
       "pre_transform": "identity",
       "normalization": "causal_rolling_zscore",
@@ -202,8 +40,557 @@
       "clip_z": 8.0
     },
     {
-      "name": "x__trade_imbalance_5",
+      "name": "trade_imbalance_5",
       "source_column": "trade_imbalance_5",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "trade_notional_z_5",
+      "source_column": "trade_notional_z_5",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "buy_notional_z_5",
+      "source_column": "buy_notional_z_5",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "sell_notional_z_5",
+      "source_column": "sell_notional_z_5",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "spread_bps_z",
+      "source_column": "spread_bps_z",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "queue_imbalance",
+      "source_column": "queue_imbalance",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "microprice_displacement",
+      "source_column": "microprice_displacement",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "ofi_z_1",
+      "source_column": "ofi_z_1",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "ofi_z_5",
+      "source_column": "ofi_z_5",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "ofi_z_20",
+      "source_column": "ofi_z_20",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "depth_imbalance_1",
+      "source_column": "depth_imbalance_1",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "depth_imbalance_5",
+      "source_column": "depth_imbalance_5",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "depth_imbalance_10",
+      "source_column": "depth_imbalance_10",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "depth_imbalance_20",
+      "source_column": "depth_imbalance_20",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "bid_depth_change_z_5",
+      "source_column": "bid_depth_change_z_5",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "ask_depth_change_z_5",
+      "source_column": "ask_depth_change_z_5",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "flow_price_efficiency_z_5",
+      "source_column": "flow_price_efficiency_z_5",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "mid_price",
+      "source_column": "mid_price",
+      "pre_transform": "log_return",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__mid_return",
+      "source_column": "raw__mid_return",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__spread_bps",
+      "source_column": "raw__spread_bps",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__queue_imbalance",
+      "source_column": "raw__queue_imbalance",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__top_depth_log",
+      "source_column": "raw__top_depth_log",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_imbalance_2",
+      "source_column": "raw__depth_imbalance_2",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_log_2",
+      "source_column": "raw__depth_log_2",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_imbalance_3",
+      "source_column": "raw__depth_imbalance_3",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_log_3",
+      "source_column": "raw__depth_log_3",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_imbalance_4",
+      "source_column": "raw__depth_imbalance_4",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_log_4",
+      "source_column": "raw__depth_log_4",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_imbalance_5",
+      "source_column": "raw__depth_imbalance_5",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_log_5",
+      "source_column": "raw__depth_log_5",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_imbalance_6",
+      "source_column": "raw__depth_imbalance_6",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_log_6",
+      "source_column": "raw__depth_log_6",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_imbalance_7",
+      "source_column": "raw__depth_imbalance_7",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_log_7",
+      "source_column": "raw__depth_log_7",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_imbalance_8",
+      "source_column": "raw__depth_imbalance_8",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_log_8",
+      "source_column": "raw__depth_log_8",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_imbalance_9",
+      "source_column": "raw__depth_imbalance_9",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_log_9",
+      "source_column": "raw__depth_log_9",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_imbalance_10",
+      "source_column": "raw__depth_imbalance_10",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_log_10",
+      "source_column": "raw__depth_log_10",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_imbalance_11",
+      "source_column": "raw__depth_imbalance_11",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_log_11",
+      "source_column": "raw__depth_log_11",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_imbalance_12",
+      "source_column": "raw__depth_imbalance_12",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_log_12",
+      "source_column": "raw__depth_log_12",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_imbalance_13",
+      "source_column": "raw__depth_imbalance_13",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_log_13",
+      "source_column": "raw__depth_log_13",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_imbalance_14",
+      "source_column": "raw__depth_imbalance_14",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_log_14",
+      "source_column": "raw__depth_log_14",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_log_15",
+      "source_column": "raw__depth_log_15",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_imbalance_16",
+      "source_column": "raw__depth_imbalance_16",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_log_16",
+      "source_column": "raw__depth_log_16",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_imbalance_17",
+      "source_column": "raw__depth_imbalance_17",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_log_17",
+      "source_column": "raw__depth_log_17",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_imbalance_18",
+      "source_column": "raw__depth_imbalance_18",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_log_18",
+      "source_column": "raw__depth_log_18",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_imbalance_19",
+      "source_column": "raw__depth_imbalance_19",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_log_19",
+      "source_column": "raw__depth_log_19",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_imbalance_20",
+      "source_column": "raw__depth_imbalance_20",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__depth_log_20",
+      "source_column": "raw__depth_log_20",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__trade_activity_log",
+      "source_column": "raw__trade_activity_log",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__signed_trade_flow",
+      "source_column": "raw__signed_trade_flow",
+      "pre_transform": "identity",
+      "normalization": "causal_rolling_zscore",
+      "window": 500,
+      "min_periods": 50,
+      "clip_z": 8.0
+    },
+    {
+      "name": "raw__trade_direction",
+      "source_column": "raw__trade_direction",
       "pre_transform": "identity",
       "normalization": "causal_rolling_zscore",
       "window": 500,
@@ -213,925 +600,3305 @@
   ],
   "features": [
     {
-      "output_column": "gp__latent_001__1s__00",
-      "target_column": "future_return__1s",
-      "formula": "x__depth_imbalance_5",
+      "output_column": "gp_0000",
+      "target_column": null,
+      "formula": "(-0.574214565918 / (x29 / x45))",
       "tree": {
-        "op": "var",
-        "value": "x__depth_imbalance_5",
-        "children": []
-      },
-      "terminals_used": [
-        "x__depth_imbalance_5"
-      ],
-      "direction": 1,
-      "train_ic": 0.11895819211456406,
-      "validation_ic": 0.05953055003014861,
-      "n_train": 18838
-    },
-    {
-      "output_column": "gp__latent_001__1s__01",
-      "target_column": "future_return__1s",
-      "formula": "partial[x__trade_imbalance_1](sqrt(log((x__trade_imbalance_1 + x__raw__depth_log_11))))",
-      "tree": {
-        "op": "partial",
-        "value": "x__trade_imbalance_1",
-        "children": [
-          {
-            "op": "sqrt",
-            "value": null,
-            "children": [
-              {
-                "op": "log",
-                "value": null,
-                "children": [
-                  {
-                    "op": "add",
-                    "value": null,
-                    "children": [
-                      {
-                        "op": "var",
-                        "value": "x__trade_imbalance_1",
-                        "children": []
-                      },
-                      {
-                        "op": "var",
-                        "value": "x__raw__depth_log_11",
-                        "children": []
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
-      "terminals_used": [
-        "x__trade_imbalance_1",
-        "x__raw__depth_log_11"
-      ],
-      "direction": 1,
-      "train_ic": 0.06630300919724445,
-      "validation_ic": 0.04107981709221706,
-      "n_train": 18838
-    },
-    {
-      "output_column": "gp__latent_001__5s__00",
-      "target_column": "future_return__5s",
-      "formula": "(x__depth_imbalance_5 + -0.5)",
-      "tree": {
-        "op": "add",
-        "value": null,
-        "children": [
-          {
-            "op": "var",
-            "value": "x__depth_imbalance_5",
-            "children": []
+        "a": {
+          "op": "const",
+          "value": -0.574214565918317
+        },
+        "b": {
+          "a": {
+            "idx": 29,
+            "op": "var"
           },
-          {
+          "b": {
+            "idx": 45,
+            "op": "var"
+          },
+          "f": "div",
+          "op": "bin"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__top_depth_log",
+        "raw__depth_log_9"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0001",
+      "target_column": null,
+      "formula": "(x37 / x26)",
+      "tree": {
+        "a": {
+          "idx": 37,
+          "op": "var"
+        },
+        "b": {
+          "idx": 26,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__mid_return",
+        "raw__depth_log_5"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0002",
+      "target_column": null,
+      "formula": "(x15 / x17)",
+      "tree": {
+        "a": {
+          "idx": 15,
+          "op": "var"
+        },
+        "b": {
+          "idx": 17,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "ofi_z_1",
+        "ofi_z_20"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0004",
+      "target_column": null,
+      "formula": "(x19 / x37)",
+      "tree": {
+        "a": {
+          "idx": 19,
+          "op": "var"
+        },
+        "b": {
+          "idx": 37,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "depth_imbalance_5",
+        "raw__depth_log_5"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0005",
+      "target_column": null,
+      "formula": "(x54 / x61)",
+      "tree": {
+        "a": {
+          "idx": 54,
+          "op": "var"
+        },
+        "b": {
+          "idx": 61,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_imbalance_14",
+        "raw__depth_log_17"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0006",
+      "target_column": null,
+      "formula": "(x26 / x36)",
+      "tree": {
+        "a": {
+          "idx": 26,
+          "op": "var"
+        },
+        "b": {
+          "idx": 36,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__mid_return",
+        "raw__depth_imbalance_5"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0007",
+      "target_column": null,
+      "formula": "(x4 / diff(x13, 5))",
+      "tree": {
+        "a": {
+          "idx": 4,
+          "op": "var"
+        },
+        "b": {
+          "a": {
+            "idx": 13,
+            "op": "var"
+          },
+          "f": "diff",
+          "op": "tmp",
+          "w": 5
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "htf_d2_price_ewm3",
+        "queue_imbalance"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0008",
+      "target_column": null,
+      "formula": "(x32 / x34)",
+      "tree": {
+        "a": {
+          "idx": 32,
+          "op": "var"
+        },
+        "b": {
+          "idx": 34,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_imbalance_3",
+        "raw__depth_imbalance_4"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0009",
+      "target_column": null,
+      "formula": "(x34 / x43)",
+      "tree": {
+        "a": {
+          "idx": 34,
+          "op": "var"
+        },
+        "b": {
+          "idx": 43,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_imbalance_4",
+        "raw__depth_log_8"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0010",
+      "target_column": null,
+      "formula": "(x70 / x30)",
+      "tree": {
+        "a": {
+          "idx": 70,
+          "op": "var"
+        },
+        "b": {
+          "idx": 30,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_imbalance_2",
+        "raw__trade_direction"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0011",
+      "target_column": null,
+      "formula": "(x55 / x48)",
+      "tree": {
+        "a": {
+          "idx": 55,
+          "op": "var"
+        },
+        "b": {
+          "idx": 48,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_imbalance_11",
+        "raw__depth_log_14"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0012",
+      "target_column": null,
+      "formula": "(x64 / x14)",
+      "tree": {
+        "a": {
+          "idx": 64,
+          "op": "var"
+        },
+        "b": {
+          "idx": 14,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "microprice_displacement",
+        "raw__depth_imbalance_19"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0014",
+      "target_column": null,
+      "formula": "(x10 / x61)",
+      "tree": {
+        "a": {
+          "idx": 10,
+          "op": "var"
+        },
+        "b": {
+          "idx": 61,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "buy_notional_z_5",
+        "raw__depth_log_17"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0015",
+      "target_column": null,
+      "formula": "(x4 / x51)",
+      "tree": {
+        "a": {
+          "idx": 4,
+          "op": "var"
+        },
+        "b": {
+          "idx": 51,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "htf_d2_price_ewm3",
+        "raw__depth_log_12"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0016",
+      "target_column": null,
+      "formula": "(x55 / x43)",
+      "tree": {
+        "a": {
+          "idx": 55,
+          "op": "var"
+        },
+        "b": {
+          "idx": 43,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_log_8",
+        "raw__depth_log_14"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0017",
+      "target_column": null,
+      "formula": "(abs(-0.939862970759) / deriv(x68, 2))",
+      "tree": {
+        "a": {
+          "a": {
             "op": "const",
-            "value": -0.5,
-            "children": []
-          }
-        ]
-      },
-      "terminals_used": [
-        "x__depth_imbalance_5"
-      ],
-      "direction": 1,
-      "train_ic": 0.16663815094827475,
-      "validation_ic": 0.10834111369435709,
-      "n_train": 18838
-    },
-    {
-      "output_column": "gp__latent_001__5s__01",
-      "target_column": "future_return__5s",
-      "formula": "signed_sqrt(x__depth_imbalance_5)",
-      "tree": {
-        "op": "signed_sqrt",
-        "value": null,
-        "children": [
-          {
-            "op": "var",
-            "value": "x__depth_imbalance_5",
-            "children": []
-          }
-        ]
-      },
-      "terminals_used": [
-        "x__depth_imbalance_5"
-      ],
-      "direction": 1,
-      "train_ic": 0.16663815094827475,
-      "validation_ic": 0.10834111369435709,
-      "n_train": 18838
-    },
-    {
-      "output_column": "gp__latent_001__10s__00",
-      "target_column": "future_return__10s",
-      "formula": "(x__trade_imbalance_1 ** x__raw__depth_log_17)",
-      "tree": {
-        "op": "power",
-        "value": null,
-        "children": [
-          {
-            "op": "var",
-            "value": "x__trade_imbalance_1",
-            "children": []
+            "value": -0.939862970759267
           },
-          {
-            "op": "var",
-            "value": "x__raw__depth_log_17",
-            "children": []
-          }
-        ]
-      },
-      "terminals_used": [
-        "x__trade_imbalance_1",
-        "x__raw__depth_log_17"
-      ],
-      "direction": -1,
-      "train_ic": -0.040580986874195174,
-      "validation_ic": -0.11060098509678672,
-      "n_train": 18838
-    },
-    {
-      "output_column": "gp__latent_001__10s__01",
-      "target_column": "future_return__10s",
-      "formula": "(((x__depth_imbalance_5 / x__raw__depth_log_13) ** x__htf_rsi_d2_signal) / (x__raw__queue_imbalance / (signed_log(-1) - x__raw__depth_imbalance_18)))",
-      "tree": {
-        "op": "div",
-        "value": null,
-        "children": [
-          {
-            "op": "power",
-            "value": null,
-            "children": [
-              {
-                "op": "div",
-                "value": null,
-                "children": [
-                  {
-                    "op": "var",
-                    "value": "x__depth_imbalance_5",
-                    "children": []
-                  },
-                  {
-                    "op": "var",
-                    "value": "x__raw__depth_log_13",
-                    "children": []
-                  }
-                ]
-              },
-              {
-                "op": "var",
-                "value": "x__htf_rsi_d2_signal",
-                "children": []
-              }
-            ]
+          "f": "abs",
+          "op": "un"
+        },
+        "b": {
+          "a": {
+            "idx": 68,
+            "op": "var"
           },
-          {
-            "op": "div",
-            "value": null,
-            "children": [
-              {
-                "op": "var",
-                "value": "x__raw__queue_imbalance",
-                "children": []
-              },
-              {
-                "op": "sub",
-                "value": null,
-                "children": [
-                  {
-                    "op": "signed_log",
-                    "value": null,
-                    "children": [
-                      {
-                        "op": "const",
-                        "value": -1.0,
-                        "children": []
-                      }
-                    ]
-                  },
-                  {
-                    "op": "var",
-                    "value": "x__raw__depth_imbalance_18",
-                    "children": []
-                  }
-                ]
-              }
-            ]
-          }
-        ]
+          "f": "deriv",
+          "op": "tmp",
+          "w": 2
+        },
+        "f": "div",
+        "op": "bin"
       },
       "terminals_used": [
-        "x__raw__depth_imbalance_18",
-        "x__raw__queue_imbalance",
-        "x__htf_rsi_d2_signal",
-        "x__depth_imbalance_5",
-        "x__raw__depth_log_13"
+        "raw__trade_activity_log"
       ],
-      "direction": -1,
-      "train_ic": -0.07289433171825449,
-      "validation_ic": -0.06145164534315945,
-      "n_train": 18838
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
     },
     {
-      "output_column": "gp__latent_001__future_mfe_long__5s__00",
-      "target_column": "future_mfe_long__5s",
-      "formula": "(partial[x__raw__queue_imbalance](neg((x__depth_imbalance_5 * x__raw__queue_imbalance))) + abs(rolling_std[4]((x__ofi_z_5 - x__raw__depth_imbalance_4))))",
+      "output_column": "gp_0018",
+      "target_column": null,
+      "formula": "square(diff(x1, 6))",
       "tree": {
-        "op": "add",
-        "value": null,
-        "children": [
-          {
-            "op": "partial",
-            "value": "x__raw__queue_imbalance",
-            "children": [
-              {
-                "op": "neg",
-                "value": null,
-                "children": [
-                  {
-                    "op": "mul",
-                    "value": null,
-                    "children": [
-                      {
-                        "op": "var",
-                        "value": "x__depth_imbalance_5",
-                        "children": []
-                      },
-                      {
-                        "op": "var",
-                        "value": "x__raw__queue_imbalance",
-                        "children": []
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
+        "a": {
+          "a": {
+            "idx": 1,
+            "op": "var"
           },
-          {
-            "op": "abs",
-            "value": null,
-            "children": [
-              {
-                "op": "rolling_std",
-                "value": 4,
-                "children": [
-                  {
-                    "op": "sub",
-                    "value": null,
-                    "children": [
-                      {
-                        "op": "var",
-                        "value": "x__ofi_z_5",
-                        "children": []
-                      },
-                      {
-                        "op": "var",
-                        "value": "x__raw__depth_imbalance_4",
-                        "children": []
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
-          }
-        ]
+          "f": "diff",
+          "op": "tmp",
+          "w": 6
+        },
+        "f": "pow2",
+        "op": "un"
       },
       "terminals_used": [
-        "x__raw__depth_imbalance_4",
-        "x__raw__queue_imbalance",
-        "x__depth_imbalance_5",
-        "x__ofi_z_5"
+        "htf_rsi_2"
       ],
-      "direction": -1,
-      "train_ic": -0.12982029402345596,
-      "validation_ic": -0.08932295252089101,
-      "n_train": 18838
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
     },
     {
-      "output_column": "gp__latent_001__future_mfe_long__5s__01",
-      "target_column": "future_mfe_long__5s",
-      "formula": "(partial[x__raw__queue_imbalance](neg((x__depth_imbalance_5 * x__raw__queue_imbalance))) + (neg(neg(x__ofi_z_20)) / (rolling_mean[8](-1) ** (-0.5 ** x__raw__depth_log_20))))",
+      "output_column": "gp_0019",
+      "target_column": null,
+      "formula": "(x22 / x42)",
       "tree": {
-        "op": "add",
-        "value": null,
-        "children": [
-          {
-            "op": "partial",
-            "value": "x__raw__queue_imbalance",
-            "children": [
-              {
-                "op": "neg",
-                "value": null,
-                "children": [
-                  {
-                    "op": "mul",
-                    "value": null,
-                    "children": [
-                      {
-                        "op": "var",
-                        "value": "x__depth_imbalance_5",
-                        "children": []
-                      },
-                      {
-                        "op": "var",
-                        "value": "x__raw__queue_imbalance",
-                        "children": []
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
+        "a": {
+          "idx": 22,
+          "op": "var"
+        },
+        "b": {
+          "idx": 42,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "bid_depth_change_z_5",
+        "raw__depth_imbalance_8"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0020",
+      "target_column": null,
+      "formula": "(x65 / x51)",
+      "tree": {
+        "a": {
+          "idx": 65,
+          "op": "var"
+        },
+        "b": {
+          "idx": 51,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_log_12",
+        "raw__depth_log_19"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0021",
+      "target_column": null,
+      "formula": "(x9 / x21)",
+      "tree": {
+        "a": {
+          "idx": 9,
+          "op": "var"
+        },
+        "b": {
+          "idx": 21,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "trade_notional_z_5",
+        "depth_imbalance_20"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0022",
+      "target_column": null,
+      "formula": "(x51 / x37)",
+      "tree": {
+        "a": {
+          "idx": 51,
+          "op": "var"
+        },
+        "b": {
+          "idx": 37,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_log_5",
+        "raw__depth_log_12"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0023",
+      "target_column": null,
+      "formula": "(x6 / x49)",
+      "tree": {
+        "a": {
+          "idx": 6,
+          "op": "var"
+        },
+        "b": {
+          "idx": 49,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "trade_imbalance_1",
+        "raw__depth_log_11"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0024",
+      "target_column": null,
+      "formula": "(-0.168031484941 / x16)",
+      "tree": {
+        "a": {
+          "op": "const",
+          "value": -0.16803148494127318
+        },
+        "b": {
+          "idx": 16,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "ofi_z_5"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0026",
+      "target_column": null,
+      "formula": "(x29 / lag(x49, 1))",
+      "tree": {
+        "a": {
+          "idx": 29,
+          "op": "var"
+        },
+        "b": {
+          "a": {
+            "idx": 49,
+            "op": "var"
           },
-          {
-            "op": "div",
-            "value": null,
-            "children": [
-              {
-                "op": "neg",
-                "value": null,
-                "children": [
-                  {
-                    "op": "neg",
-                    "value": null,
-                    "children": [
-                      {
-                        "op": "var",
-                        "value": "x__ofi_z_20",
-                        "children": []
-                      }
-                    ]
-                  }
-                ]
-              },
-              {
-                "op": "power",
-                "value": null,
-                "children": [
-                  {
-                    "op": "rolling_mean",
-                    "value": 8,
-                    "children": [
-                      {
-                        "op": "const",
-                        "value": -1.0,
-                        "children": []
-                      }
-                    ]
-                  },
-                  {
-                    "op": "power",
-                    "value": null,
-                    "children": [
-                      {
-                        "op": "const",
-                        "value": -0.5,
-                        "children": []
-                      },
-                      {
-                        "op": "var",
-                        "value": "x__raw__depth_log_20",
-                        "children": []
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
-          }
-        ]
+          "f": "lag",
+          "op": "tmp",
+          "w": 1
+        },
+        "f": "div",
+        "op": "bin"
       },
       "terminals_used": [
-        "x__raw__queue_imbalance",
-        "x__depth_imbalance_5",
-        "x__raw__depth_log_20",
-        "x__raw__depth_log_2",
-        "x__ofi_z_20"
+        "raw__top_depth_log",
+        "raw__depth_log_11"
       ],
-      "direction": -1,
-      "train_ic": -0.11384193770376302,
-      "validation_ic": -0.05203926620570676,
-      "n_train": 18838
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
     },
     {
-      "output_column": "gp__latent_001__future_mae_long__5s__00",
-      "target_column": "future_mae_long__5s",
-      "formula": "partial[x__log_return__price_close](signed_log(x__log_return__price_close))",
+      "output_column": "gp_0027",
+      "target_column": null,
+      "formula": "(x38 / x50)",
       "tree": {
-        "op": "partial",
-        "value": "x__log_return__price_close",
-        "children": [
-          {
-            "op": "signed_log",
-            "value": null,
-            "children": [
-              {
-                "op": "var",
-                "value": "x__log_return__price_close",
-                "children": []
-              }
-            ]
-          }
-        ]
+        "a": {
+          "idx": 38,
+          "op": "var"
+        },
+        "b": {
+          "idx": 50,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
       },
       "terminals_used": [
-        "x__log_return__price_close"
+        "raw__depth_imbalance_6",
+        "raw__depth_imbalance_12"
       ],
-      "direction": 1,
-      "train_ic": 0.06723961583917654,
-      "validation_ic": 0.044259001077398226,
-      "n_train": 18838
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
     },
     {
-      "output_column": "gp__latent_001__future_mae_long__5s__01",
-      "target_column": "future_mae_long__5s",
-      "formula": "signed_log((partial[x__log_return__price_close](signed_log(x__log_return__price_close)) - rolling_std[2]((2 ** x__sell_notional_z_5))))",
+      "output_column": "gp_0028",
+      "target_column": null,
+      "formula": "(x9 / x53)",
       "tree": {
-        "op": "signed_log",
-        "value": null,
-        "children": [
-          {
-            "op": "sub",
-            "value": null,
-            "children": [
-              {
-                "op": "partial",
-                "value": "x__log_return__price_close",
-                "children": [
-                  {
-                    "op": "signed_log",
-                    "value": null,
-                    "children": [
-                      {
-                        "op": "var",
-                        "value": "x__log_return__price_close",
-                        "children": []
-                      }
-                    ]
-                  }
-                ]
-              },
-              {
-                "op": "rolling_std",
-                "value": 2,
-                "children": [
-                  {
-                    "op": "power",
-                    "value": null,
-                    "children": [
-                      {
-                        "op": "const",
-                        "value": 2.0,
-                        "children": []
-                      },
-                      {
-                        "op": "var",
-                        "value": "x__sell_notional_z_5",
-                        "children": []
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
-          }
-        ]
+        "a": {
+          "idx": 9,
+          "op": "var"
+        },
+        "b": {
+          "idx": 53,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
       },
       "terminals_used": [
-        "x__log_return__price_close",
-        "x__sell_notional_z_5"
+        "trade_notional_z_5",
+        "raw__depth_log_13"
       ],
-      "direction": 1,
-      "train_ic": 0.06695348678062318,
-      "validation_ic": 0.044259001077398226,
-      "n_train": 18838
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
     },
     {
-      "output_column": "gp__latent_001__future_mfe_short__5s__00",
-      "target_column": "future_mfe_short__5s",
-      "formula": "((neg(signed_sqrt(x__depth_imbalance_5)) + diff[2]((x__depth_imbalance_5 ** x__raw__signed_trade_flow))) - (x__microprice_displacement + ((x__raw__depth_imbalance_16 ** -0.5) * (x__raw__depth_imbalance_17 / 2))))",
+      "output_column": "gp_0029",
+      "target_column": null,
+      "formula": "(x29 / x20)",
       "tree": {
-        "op": "sub",
-        "value": null,
-        "children": [
-          {
-            "op": "add",
-            "value": null,
-            "children": [
-              {
-                "op": "neg",
-                "value": null,
-                "children": [
-                  {
-                    "op": "signed_sqrt",
-                    "value": null,
-                    "children": [
-                      {
-                        "op": "var",
-                        "value": "x__depth_imbalance_5",
-                        "children": []
-                      }
-                    ]
-                  }
-                ]
-              },
-              {
-                "op": "diff",
-                "value": 2,
-                "children": [
-                  {
-                    "op": "power",
-                    "value": null,
-                    "children": [
-                      {
-                        "op": "var",
-                        "value": "x__depth_imbalance_5",
-                        "children": []
-                      },
-                      {
-                        "op": "var",
-                        "value": "x__raw__signed_trade_flow",
-                        "children": []
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
+        "a": {
+          "idx": 29,
+          "op": "var"
+        },
+        "b": {
+          "idx": 20,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "depth_imbalance_10",
+        "raw__top_depth_log"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0030",
+      "target_column": null,
+      "formula": "(x65 / x55)",
+      "tree": {
+        "a": {
+          "idx": 65,
+          "op": "var"
+        },
+        "b": {
+          "idx": 55,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_log_14",
+        "raw__depth_log_19"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0031",
+      "target_column": null,
+      "formula": "(x54 / x19)",
+      "tree": {
+        "a": {
+          "idx": 54,
+          "op": "var"
+        },
+        "b": {
+          "idx": 19,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "depth_imbalance_5",
+        "raw__depth_imbalance_14"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0032",
+      "target_column": null,
+      "formula": "(x33 / x10)",
+      "tree": {
+        "a": {
+          "idx": 33,
+          "op": "var"
+        },
+        "b": {
+          "idx": 10,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "buy_notional_z_5",
+        "raw__depth_log_3"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0033",
+      "target_column": null,
+      "formula": "(x28 / x14)",
+      "tree": {
+        "a": {
+          "idx": 28,
+          "op": "var"
+        },
+        "b": {
+          "idx": 14,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "microprice_displacement",
+        "raw__queue_imbalance"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0034",
+      "target_column": null,
+      "formula": "lag((x60 / x69), 3)",
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 60,
+            "op": "var"
           },
-          {
-            "op": "add",
-            "value": null,
-            "children": [
-              {
-                "op": "var",
-                "value": "x__microprice_displacement",
-                "children": []
-              },
-              {
-                "op": "mul",
-                "value": null,
-                "children": [
-                  {
-                    "op": "power",
-                    "value": null,
-                    "children": [
-                      {
-                        "op": "var",
-                        "value": "x__raw__depth_imbalance_16",
-                        "children": []
-                      },
-                      {
-                        "op": "const",
-                        "value": -0.5,
-                        "children": []
-                      }
-                    ]
-                  },
-                  {
-                    "op": "div",
-                    "value": null,
-                    "children": [
-                      {
-                        "op": "var",
-                        "value": "x__raw__depth_imbalance_17",
-                        "children": []
-                      },
-                      {
-                        "op": "const",
-                        "value": 2.0,
-                        "children": []
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
-          }
-        ]
+          "b": {
+            "idx": 69,
+            "op": "var"
+          },
+          "f": "div",
+          "op": "bin"
+        },
+        "f": "lag",
+        "op": "tmp",
+        "w": 3
       },
       "terminals_used": [
-        "x__microprice_displacement",
-        "x__raw__depth_imbalance_16",
-        "x__raw__depth_imbalance_17",
-        "x__raw__signed_trade_flow",
-        "x__depth_imbalance_5"
+        "raw__depth_imbalance_17",
+        "raw__signed_trade_flow"
       ],
-      "direction": 1,
-      "train_ic": 0.10650270663754641,
-      "validation_ic": 0.07428845875924832,
-      "n_train": 18838
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
     },
     {
-      "output_column": "gp__latent_001__future_mfe_short__5s__01",
-      "target_column": "future_mfe_short__5s",
-      "formula": "time_derivative[8](x__raw__signed_trade_flow)",
+      "output_column": "gp_0035",
+      "target_column": null,
+      "formula": "(0.653111723079 / x31)",
       "tree": {
-        "op": "time_derivative",
-        "value": 8,
-        "children": [
-          {
-            "op": "var",
-            "value": "x__raw__signed_trade_flow",
-            "children": []
-          }
-        ]
+        "a": {
+          "op": "const",
+          "value": 0.6531117230792085
+        },
+        "b": {
+          "idx": 31,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
       },
       "terminals_used": [
-        "x__raw__signed_trade_flow"
+        "raw__depth_log_2"
       ],
-      "direction": 1,
-      "train_ic": 0.25906103296437355,
-      "validation_ic": 0.30496632014342573,
-      "n_train": 18838
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
     },
     {
-      "output_column": "gp__latent_001__future_mae_short__5s__00",
-      "target_column": "future_mae_short__5s",
-      "formula": "(-2 - x__depth_imbalance_5)",
+      "output_column": "gp_0038",
+      "target_column": null,
+      "formula": "((x32 / x46) / -0.234535498101)",
       "tree": {
-        "op": "sub",
-        "value": null,
-        "children": [
-          {
+        "a": {
+          "a": {
+            "idx": 32,
+            "op": "var"
+          },
+          "b": {
+            "idx": 46,
+            "op": "var"
+          },
+          "f": "div",
+          "op": "bin"
+        },
+        "b": {
+          "op": "const",
+          "value": -0.23453549810109275
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_imbalance_3",
+        "raw__depth_imbalance_10"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0040",
+      "target_column": null,
+      "formula": "diff((x15 / x10), 5)",
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 15,
+            "op": "var"
+          },
+          "b": {
+            "idx": 10,
+            "op": "var"
+          },
+          "f": "div",
+          "op": "bin"
+        },
+        "f": "diff",
+        "op": "tmp",
+        "w": 5
+      },
+      "terminals_used": [
+        "buy_notional_z_5",
+        "ofi_z_1"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0043",
+      "target_column": null,
+      "formula": "(-0.040074552531 / diff(x9, 4))",
+      "tree": {
+        "a": {
+          "op": "const",
+          "value": -0.04007455253084946
+        },
+        "b": {
+          "a": {
+            "idx": 9,
+            "op": "var"
+          },
+          "f": "diff",
+          "op": "tmp",
+          "w": 4
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "trade_notional_z_5"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0044",
+      "target_column": null,
+      "formula": "(x16 / diff(x31, 4))",
+      "tree": {
+        "a": {
+          "idx": 16,
+          "op": "var"
+        },
+        "b": {
+          "a": {
+            "idx": 31,
+            "op": "var"
+          },
+          "f": "diff",
+          "op": "tmp",
+          "w": 4
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "ofi_z_5",
+        "raw__depth_log_2"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0045",
+      "target_column": null,
+      "formula": "(x61 / x31)",
+      "tree": {
+        "a": {
+          "idx": 61,
+          "op": "var"
+        },
+        "b": {
+          "idx": 31,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_log_2",
+        "raw__depth_log_17"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0046",
+      "target_column": null,
+      "formula": "(x61 / x23)",
+      "tree": {
+        "a": {
+          "idx": 61,
+          "op": "var"
+        },
+        "b": {
+          "idx": 23,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "ask_depth_change_z_5",
+        "raw__depth_log_17"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0047",
+      "target_column": null,
+      "formula": "(x38 / x32)",
+      "tree": {
+        "a": {
+          "idx": 38,
+          "op": "var"
+        },
+        "b": {
+          "idx": 32,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_imbalance_3",
+        "raw__depth_imbalance_6"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0048",
+      "target_column": null,
+      "formula": "(x48 / x40)",
+      "tree": {
+        "a": {
+          "idx": 48,
+          "op": "var"
+        },
+        "b": {
+          "idx": 40,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_imbalance_7",
+        "raw__depth_imbalance_11"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0049",
+      "target_column": null,
+      "formula": "(x31 / x63)",
+      "tree": {
+        "a": {
+          "idx": 31,
+          "op": "var"
+        },
+        "b": {
+          "idx": 63,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_log_2",
+        "raw__depth_log_18"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0050",
+      "target_column": null,
+      "formula": "(x62 / x66)",
+      "tree": {
+        "a": {
+          "idx": 62,
+          "op": "var"
+        },
+        "b": {
+          "idx": 66,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_imbalance_18",
+        "raw__depth_imbalance_20"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0051",
+      "target_column": null,
+      "formula": "(x37 / -0.067647432621)",
+      "tree": {
+        "a": {
+          "idx": 37,
+          "op": "var"
+        },
+        "b": {
+          "op": "const",
+          "value": -0.06764743262110584
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_log_5"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0052",
+      "target_column": null,
+      "formula": "deriv((x25 / x26), 4)",
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 25,
+            "op": "var"
+          },
+          "b": {
+            "idx": 26,
+            "op": "var"
+          },
+          "f": "div",
+          "op": "bin"
+        },
+        "f": "deriv",
+        "op": "tmp",
+        "w": 4
+      },
+      "terminals_used": [
+        "mid_price",
+        "raw__mid_return"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0053",
+      "target_column": null,
+      "formula": "(x31 / diff(x55, 4))",
+      "tree": {
+        "a": {
+          "idx": 31,
+          "op": "var"
+        },
+        "b": {
+          "a": {
+            "idx": 55,
+            "op": "var"
+          },
+          "f": "diff",
+          "op": "tmp",
+          "w": 4
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_log_2",
+        "raw__depth_log_14"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0054",
+      "target_column": null,
+      "formula": "(x4 / x61)",
+      "tree": {
+        "a": {
+          "idx": 4,
+          "op": "var"
+        },
+        "b": {
+          "idx": 61,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "htf_d2_price_ewm3",
+        "raw__depth_log_17"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0055",
+      "target_column": null,
+      "formula": "deriv((x59 / x25), 1)",
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 59,
+            "op": "var"
+          },
+          "b": {
+            "idx": 25,
+            "op": "var"
+          },
+          "f": "div",
+          "op": "bin"
+        },
+        "f": "deriv",
+        "op": "tmp",
+        "w": 1
+      },
+      "terminals_used": [
+        "mid_price",
+        "raw__depth_log_16"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0056",
+      "target_column": null,
+      "formula": "(x18 * pow3(x31))",
+      "tree": {
+        "a": {
+          "idx": 18,
+          "op": "var"
+        },
+        "b": {
+          "a": {
+            "idx": 31,
+            "op": "var"
+          },
+          "f": "pow3",
+          "op": "un"
+        },
+        "f": "mul",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "depth_imbalance_1",
+        "raw__depth_log_2"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0058",
+      "target_column": null,
+      "formula": "((x67 / x49) / diff(x26, 5))",
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 67,
+            "op": "var"
+          },
+          "b": {
+            "idx": 49,
+            "op": "var"
+          },
+          "f": "div",
+          "op": "bin"
+        },
+        "b": {
+          "a": {
+            "idx": 26,
+            "op": "var"
+          },
+          "f": "diff",
+          "op": "tmp",
+          "w": 5
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__mid_return",
+        "raw__depth_log_11",
+        "raw__depth_log_20"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0060",
+      "target_column": null,
+      "formula": "(x39 / x11)",
+      "tree": {
+        "a": {
+          "idx": 39,
+          "op": "var"
+        },
+        "b": {
+          "idx": 11,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "sell_notional_z_5",
+        "raw__depth_log_6"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0062",
+      "target_column": null,
+      "formula": "(x28 / x39)",
+      "tree": {
+        "a": {
+          "idx": 28,
+          "op": "var"
+        },
+        "b": {
+          "idx": 39,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__queue_imbalance",
+        "raw__depth_log_6"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0063",
+      "target_column": null,
+      "formula": "(x9 / x68)",
+      "tree": {
+        "a": {
+          "idx": 9,
+          "op": "var"
+        },
+        "b": {
+          "idx": 68,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "trade_notional_z_5",
+        "raw__trade_activity_log"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0064",
+      "target_column": null,
+      "formula": "(x40 / x58)",
+      "tree": {
+        "a": {
+          "idx": 40,
+          "op": "var"
+        },
+        "b": {
+          "idx": 58,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_imbalance_7",
+        "raw__depth_imbalance_16"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0065",
+      "target_column": null,
+      "formula": "((x17 / x48) / diff(x38, 5))",
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 17,
+            "op": "var"
+          },
+          "b": {
+            "idx": 48,
+            "op": "var"
+          },
+          "f": "div",
+          "op": "bin"
+        },
+        "b": {
+          "a": {
+            "idx": 38,
+            "op": "var"
+          },
+          "f": "diff",
+          "op": "tmp",
+          "w": 5
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "ofi_z_20",
+        "raw__depth_imbalance_6",
+        "raw__depth_imbalance_11"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0066",
+      "target_column": null,
+      "formula": "((x34 / x68) - lag(x23, 1))",
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 34,
+            "op": "var"
+          },
+          "b": {
+            "idx": 68,
+            "op": "var"
+          },
+          "f": "div",
+          "op": "bin"
+        },
+        "b": {
+          "a": {
+            "idx": 23,
+            "op": "var"
+          },
+          "f": "lag",
+          "op": "tmp",
+          "w": 1
+        },
+        "f": "sub",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "ask_depth_change_z_5",
+        "raw__depth_imbalance_4",
+        "raw__trade_activity_log"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0067",
+      "target_column": null,
+      "formula": "(lag(x50, 4) / x32)",
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 50,
+            "op": "var"
+          },
+          "f": "lag",
+          "op": "tmp",
+          "w": 4
+        },
+        "b": {
+          "idx": 32,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_imbalance_3",
+        "raw__depth_imbalance_12"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0068",
+      "target_column": null,
+      "formula": "(x57 / x9)",
+      "tree": {
+        "a": {
+          "idx": 57,
+          "op": "var"
+        },
+        "b": {
+          "idx": 9,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "trade_notional_z_5",
+        "raw__depth_log_15"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0069",
+      "target_column": null,
+      "formula": "(x29 / x68)",
+      "tree": {
+        "a": {
+          "idx": 29,
+          "op": "var"
+        },
+        "b": {
+          "idx": 68,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__top_depth_log",
+        "raw__trade_activity_log"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0070",
+      "target_column": null,
+      "formula": "(x16 / x43)",
+      "tree": {
+        "a": {
+          "idx": 16,
+          "op": "var"
+        },
+        "b": {
+          "idx": 43,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "ofi_z_5",
+        "raw__depth_log_8"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0071",
+      "target_column": null,
+      "formula": "(-0.940518516358 / x27)",
+      "tree": {
+        "a": {
+          "op": "const",
+          "value": -0.9405185163579848
+        },
+        "b": {
+          "idx": 27,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__spread_bps"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0072",
+      "target_column": null,
+      "formula": "(x32 / (x70 * 0.778681639923))",
+      "tree": {
+        "a": {
+          "idx": 32,
+          "op": "var"
+        },
+        "b": {
+          "a": {
+            "idx": 70,
+            "op": "var"
+          },
+          "b": {
             "op": "const",
-            "value": -2.0,
-            "children": []
+            "value": 0.7786816399232341
           },
-          {
-            "op": "var",
-            "value": "x__depth_imbalance_5",
-            "children": []
-          }
-        ]
+          "f": "mul",
+          "op": "bin"
+        },
+        "f": "div",
+        "op": "bin"
       },
       "terminals_used": [
-        "x__depth_imbalance_5"
+        "raw__depth_imbalance_3",
+        "raw__trade_direction"
       ],
-      "direction": 1,
-      "train_ic": 0.13576634493916181,
-      "validation_ic": 0.09033195523958559,
-      "n_train": 18838
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
     },
     {
-      "output_column": "gp__latent_001__future_mae_short__5s__01",
-      "target_column": "future_mae_short__5s",
-      "formula": "(x__raw__queue_imbalance + rolling_mean[8](log(abs(x__raw__depth_imbalance_10))))",
+      "output_column": "gp_0073",
+      "target_column": null,
+      "formula": "pow3(diff(x63, 3))",
       "tree": {
-        "op": "add",
-        "value": null,
-        "children": [
-          {
-            "op": "var",
-            "value": "x__raw__queue_imbalance",
-            "children": []
+        "a": {
+          "a": {
+            "idx": 63,
+            "op": "var"
           },
-          {
-            "op": "rolling_mean",
-            "value": 8,
-            "children": [
-              {
-                "op": "log",
-                "value": null,
-                "children": [
-                  {
-                    "op": "abs",
-                    "value": null,
-                    "children": [
-                      {
-                        "op": "var",
-                        "value": "x__raw__depth_imbalance_10",
-                        "children": []
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
-          }
-        ]
+          "f": "diff",
+          "op": "tmp",
+          "w": 3
+        },
+        "f": "pow3",
+        "op": "un"
       },
       "terminals_used": [
-        "x__raw__depth_imbalance_10",
-        "x__raw__queue_imbalance"
+        "raw__depth_log_18"
       ],
-      "direction": -1,
-      "train_ic": -0.16089145938986477,
-      "validation_ic": -0.12001662607159035,
-      "n_train": 18838
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
     },
     {
-      "output_column": "gp__latent_001__future_mae_long__10s__00",
-      "target_column": "future_mae_long__10s",
-      "formula": "abs(x__trade_imbalance_1)",
+      "output_column": "gp_0074",
+      "target_column": null,
+      "formula": "square(diff(x25, 6))",
       "tree": {
-        "op": "abs",
-        "value": null,
-        "children": [
-          {
-            "op": "var",
-            "value": "x__trade_imbalance_1",
-            "children": []
-          }
-        ]
-      },
-      "terminals_used": [
-        "x__trade_imbalance_1"
-      ],
-      "direction": -1,
-      "train_ic": -0.1416553050127728,
-      "validation_ic": -0.2813895808742651,
-      "n_train": 18838
-    },
-    {
-      "output_column": "gp__latent_001__future_mae_long__10s__01",
-      "target_column": "future_mae_long__10s",
-      "formula": "x__trade_imbalance_1",
-      "tree": {
-        "op": "var",
-        "value": "x__trade_imbalance_1",
-        "children": []
-      },
-      "terminals_used": [
-        "x__trade_imbalance_1"
-      ],
-      "direction": -1,
-      "train_ic": -0.23781649035926505,
-      "validation_ic": -0.41997959848298977,
-      "n_train": 18838
-    },
-    {
-      "output_column": "gp__latent_001__future_mfe_short__10s__00",
-      "target_column": "future_mfe_short__10s",
-      "formula": "((lag[2](x__flow_price_efficiency_z_5) - block[8](x__raw__trade_direction)) + partial[x__trade_imbalance_5]((x__trade_imbalance_5 / x__raw__depth_log_17)))",
-      "tree": {
-        "op": "add",
-        "value": null,
-        "children": [
-          {
-            "op": "sub",
-            "value": null,
-            "children": [
-              {
-                "op": "lag",
-                "value": 2,
-                "children": [
-                  {
-                    "op": "var",
-                    "value": "x__flow_price_efficiency_z_5",
-                    "children": []
-                  }
-                ]
-              },
-              {
-                "op": "block",
-                "value": 8,
-                "children": [
-                  {
-                    "op": "var",
-                    "value": "x__raw__trade_direction",
-                    "children": []
-                  }
-                ]
-              }
-            ]
+        "a": {
+          "a": {
+            "idx": 25,
+            "op": "var"
           },
-          {
-            "op": "partial",
-            "value": "x__trade_imbalance_5",
-            "children": [
-              {
-                "op": "div",
-                "value": null,
-                "children": [
-                  {
-                    "op": "var",
-                    "value": "x__trade_imbalance_5",
-                    "children": []
-                  },
-                  {
-                    "op": "var",
-                    "value": "x__raw__depth_log_17",
-                    "children": []
-                  }
-                ]
-              }
-            ]
-          }
-        ]
+          "f": "diff",
+          "op": "tmp",
+          "w": 6
+        },
+        "f": "pow2",
+        "op": "un"
       },
       "terminals_used": [
-        "x__flow_price_efficiency_z_5",
-        "x__raw__trade_direction",
-        "x__trade_imbalance_5",
-        "x__raw__depth_log_17"
+        "mid_price"
       ],
-      "direction": -1,
-      "train_ic": -0.107377595941991,
-      "validation_ic": -0.13744176298409586,
-      "n_train": 18838
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
     },
     {
-      "output_column": "gp__latent_001__future_mfe_short__10s__01",
-      "target_column": "future_mfe_short__10s",
-      "formula": "x__raw__trade_direction",
+      "output_column": "gp_0075",
+      "target_column": null,
+      "formula": "(x28 / (x66 - -0.133294700362))",
       "tree": {
-        "op": "var",
-        "value": "x__raw__trade_direction",
-        "children": []
-      },
-      "terminals_used": [
-        "x__raw__trade_direction"
-      ],
-      "direction": 1,
-      "train_ic": 0.3746223853049142,
-      "validation_ic": 0.5606260991255608,
-      "n_train": 18838
-    },
-    {
-      "output_column": "gp__latent_001__future_mae_short__10s__00",
-      "target_column": "future_mae_short__10s",
-      "formula": "(block[4](x__depth_imbalance_5) / -2)",
-      "tree": {
-        "op": "div",
-        "value": null,
-        "children": [
-          {
-            "op": "block",
-            "value": 4,
-            "children": [
-              {
-                "op": "var",
-                "value": "x__depth_imbalance_5",
-                "children": []
-              }
-            ]
+        "a": {
+          "idx": 28,
+          "op": "var"
+        },
+        "b": {
+          "a": {
+            "idx": 66,
+            "op": "var"
           },
-          {
+          "b": {
             "op": "const",
-            "value": -2.0,
-            "children": []
-          }
-        ]
+            "value": -0.13329470036160695
+          },
+          "f": "sub",
+          "op": "bin"
+        },
+        "f": "div",
+        "op": "bin"
       },
       "terminals_used": [
-        "x__depth_imbalance_5"
+        "raw__queue_imbalance",
+        "raw__depth_imbalance_20"
       ],
-      "direction": 1,
-      "train_ic": 0.1749802425190389,
-      "validation_ic": 0.1436940990102609,
-      "n_train": 18838
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
     },
     {
-      "output_column": "gp__latent_001__future_mae_short__10s__01",
-      "target_column": "future_mae_short__10s",
-      "formula": "x__depth_imbalance_5",
+      "output_column": "gp_0076",
+      "target_column": null,
+      "formula": "(x50 / x33)",
       "tree": {
-        "op": "var",
-        "value": "x__depth_imbalance_5",
-        "children": []
+        "a": {
+          "idx": 50,
+          "op": "var"
+        },
+        "b": {
+          "idx": 33,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
       },
       "terminals_used": [
-        "x__depth_imbalance_5"
+        "raw__depth_log_3",
+        "raw__depth_imbalance_12"
       ],
-      "direction": -1,
-      "train_ic": -0.14220413648377417,
-      "validation_ic": -0.11159635867634246,
-      "n_train": 18838
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0077",
+      "target_column": null,
+      "formula": "(x44 / diff(x20, 4))",
+      "tree": {
+        "a": {
+          "idx": 44,
+          "op": "var"
+        },
+        "b": {
+          "a": {
+            "idx": 20,
+            "op": "var"
+          },
+          "f": "diff",
+          "op": "tmp",
+          "w": 4
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "depth_imbalance_10",
+        "raw__depth_imbalance_9"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0078",
+      "target_column": null,
+      "formula": "(x22 / x67)",
+      "tree": {
+        "a": {
+          "idx": 22,
+          "op": "var"
+        },
+        "b": {
+          "idx": 67,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "bid_depth_change_z_5",
+        "raw__depth_log_20"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0079",
+      "target_column": null,
+      "formula": "(x46 / (x50 + 0.189431516859))",
+      "tree": {
+        "a": {
+          "idx": 46,
+          "op": "var"
+        },
+        "b": {
+          "a": {
+            "idx": 50,
+            "op": "var"
+          },
+          "b": {
+            "op": "const",
+            "value": 0.18943151685858273
+          },
+          "f": "add",
+          "op": "bin"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_imbalance_10",
+        "raw__depth_imbalance_12"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0080",
+      "target_column": null,
+      "formula": "(x45 / x57)",
+      "tree": {
+        "a": {
+          "idx": 45,
+          "op": "var"
+        },
+        "b": {
+          "idx": 57,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_log_9",
+        "raw__depth_log_15"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0081",
+      "target_column": null,
+      "formula": "((x30 / -0.673642529827) / x69)",
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 30,
+            "op": "var"
+          },
+          "b": {
+            "op": "const",
+            "value": -0.6736425298267221
+          },
+          "f": "div",
+          "op": "bin"
+        },
+        "b": {
+          "idx": 69,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_imbalance_2",
+        "raw__signed_trade_flow"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0083",
+      "target_column": null,
+      "formula": "((x27 / x10) / x65)",
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 27,
+            "op": "var"
+          },
+          "b": {
+            "idx": 10,
+            "op": "var"
+          },
+          "f": "div",
+          "op": "bin"
+        },
+        "b": {
+          "idx": 65,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "buy_notional_z_5",
+        "raw__spread_bps",
+        "raw__depth_log_19"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0084",
+      "target_column": null,
+      "formula": "(sqrt(x37) / rolling_mean(x49, 10))",
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 37,
+            "op": "var"
+          },
+          "f": "sqrt",
+          "op": "un"
+        },
+        "b": {
+          "a": {
+            "idx": 49,
+            "op": "var"
+          },
+          "f": "roll_mean",
+          "op": "tmp",
+          "w": 10
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_log_5",
+        "raw__depth_log_11"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0085",
+      "target_column": null,
+      "formula": "(x32 / x19)",
+      "tree": {
+        "a": {
+          "idx": 32,
+          "op": "var"
+        },
+        "b": {
+          "idx": 19,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "depth_imbalance_5",
+        "raw__depth_imbalance_3"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0087",
+      "target_column": null,
+      "formula": "(x29 / (x51 * -0.429359837341))",
+      "tree": {
+        "a": {
+          "idx": 29,
+          "op": "var"
+        },
+        "b": {
+          "a": {
+            "idx": 51,
+            "op": "var"
+          },
+          "b": {
+            "op": "const",
+            "value": -0.42935983734091676
+          },
+          "f": "mul",
+          "op": "bin"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__top_depth_log",
+        "raw__depth_log_12"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0088",
+      "target_column": null,
+      "formula": "(x58 / x44)",
+      "tree": {
+        "a": {
+          "idx": 58,
+          "op": "var"
+        },
+        "b": {
+          "idx": 44,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_imbalance_9",
+        "raw__depth_imbalance_16"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0089",
+      "target_column": null,
+      "formula": "(x64 / x54)",
+      "tree": {
+        "a": {
+          "idx": 64,
+          "op": "var"
+        },
+        "b": {
+          "idx": 54,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_imbalance_14",
+        "raw__depth_imbalance_19"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0090",
+      "target_column": null,
+      "formula": "(x10 / x49)",
+      "tree": {
+        "a": {
+          "idx": 10,
+          "op": "var"
+        },
+        "b": {
+          "idx": 49,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "buy_notional_z_5",
+        "raw__depth_log_11"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0091",
+      "target_column": null,
+      "formula": "(x24 / x66)",
+      "tree": {
+        "a": {
+          "idx": 24,
+          "op": "var"
+        },
+        "b": {
+          "idx": 66,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "flow_price_efficiency_z_5",
+        "raw__depth_imbalance_20"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0094",
+      "target_column": null,
+      "formula": "(x19 / x44)",
+      "tree": {
+        "a": {
+          "idx": 19,
+          "op": "var"
+        },
+        "b": {
+          "idx": 44,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "depth_imbalance_5",
+        "raw__depth_imbalance_9"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0096",
+      "target_column": null,
+      "formula": "lag((-0.152650660013 / x46), 7)",
+      "tree": {
+        "a": {
+          "a": {
+            "op": "const",
+            "value": -0.15265066001304883
+          },
+          "b": {
+            "idx": 46,
+            "op": "var"
+          },
+          "f": "div",
+          "op": "bin"
+        },
+        "f": "lag",
+        "op": "tmp",
+        "w": 7
+      },
+      "terminals_used": [
+        "raw__depth_imbalance_10"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0097",
+      "target_column": null,
+      "formula": "(x38 / diff(x19, 4))",
+      "tree": {
+        "a": {
+          "idx": 38,
+          "op": "var"
+        },
+        "b": {
+          "a": {
+            "idx": 19,
+            "op": "var"
+          },
+          "f": "diff",
+          "op": "tmp",
+          "w": 4
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "depth_imbalance_5",
+        "raw__depth_imbalance_6"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0098",
+      "target_column": null,
+      "formula": "(sin(x17) / deriv(x61, 2))",
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 17,
+            "op": "var"
+          },
+          "f": "sin",
+          "op": "un"
+        },
+        "b": {
+          "a": {
+            "idx": 61,
+            "op": "var"
+          },
+          "f": "deriv",
+          "op": "tmp",
+          "w": 2
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "ofi_z_20",
+        "raw__depth_log_17"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0099",
+      "target_column": null,
+      "formula": "((x23 / 0.485342542932) / x0)",
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 23,
+            "op": "var"
+          },
+          "b": {
+            "op": "const",
+            "value": 0.48534254293183277
+          },
+          "f": "div",
+          "op": "bin"
+        },
+        "b": {
+          "idx": 0,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "price_close",
+        "ask_depth_change_z_5"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0100",
+      "target_column": null,
+      "formula": "((-0.648058594246 / x15) / x1)",
+      "tree": {
+        "a": {
+          "a": {
+            "op": "const",
+            "value": -0.6480585942456987
+          },
+          "b": {
+            "idx": 15,
+            "op": "var"
+          },
+          "f": "div",
+          "op": "bin"
+        },
+        "b": {
+          "idx": 1,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "htf_rsi_2",
+        "ofi_z_1"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0101",
+      "target_column": null,
+      "formula": "(x55 / x10)",
+      "tree": {
+        "a": {
+          "idx": 55,
+          "op": "var"
+        },
+        "b": {
+          "idx": 10,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "buy_notional_z_5",
+        "raw__depth_log_14"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0102",
+      "target_column": null,
+      "formula": "lag((x4 / x40), 4)",
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 4,
+            "op": "var"
+          },
+          "b": {
+            "idx": 40,
+            "op": "var"
+          },
+          "f": "div",
+          "op": "bin"
+        },
+        "f": "lag",
+        "op": "tmp",
+        "w": 4
+      },
+      "terminals_used": [
+        "htf_d2_price_ewm3",
+        "raw__depth_imbalance_7"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0104",
+      "target_column": null,
+      "formula": "(lag(x46, 7) / (x35 + x7))",
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 46,
+            "op": "var"
+          },
+          "f": "lag",
+          "op": "tmp",
+          "w": 7
+        },
+        "b": {
+          "a": {
+            "idx": 35,
+            "op": "var"
+          },
+          "b": {
+            "idx": 7,
+            "op": "var"
+          },
+          "f": "add",
+          "op": "bin"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "trade_imbalance_5",
+        "raw__depth_log_4",
+        "raw__depth_imbalance_10"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0105",
+      "target_column": null,
+      "formula": "(x36 / diff(x47, 3))",
+      "tree": {
+        "a": {
+          "idx": 36,
+          "op": "var"
+        },
+        "b": {
+          "a": {
+            "idx": 47,
+            "op": "var"
+          },
+          "f": "diff",
+          "op": "tmp",
+          "w": 3
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_imbalance_5",
+        "raw__depth_log_10"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0109",
+      "target_column": null,
+      "formula": "diff((x47 / x6), 2)",
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 47,
+            "op": "var"
+          },
+          "b": {
+            "idx": 6,
+            "op": "var"
+          },
+          "f": "div",
+          "op": "bin"
+        },
+        "f": "diff",
+        "op": "tmp",
+        "w": 2
+      },
+      "terminals_used": [
+        "trade_imbalance_1",
+        "raw__depth_log_10"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0111",
+      "target_column": null,
+      "formula": "(x14 / diff(x12, 4))",
+      "tree": {
+        "a": {
+          "idx": 14,
+          "op": "var"
+        },
+        "b": {
+          "a": {
+            "idx": 12,
+            "op": "var"
+          },
+          "f": "diff",
+          "op": "tmp",
+          "w": 4
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "spread_bps_z",
+        "microprice_displacement"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0112",
+      "target_column": null,
+      "formula": "(-0.477134216986 / x47)",
+      "tree": {
+        "a": {
+          "op": "const",
+          "value": -0.4771342169857563
+        },
+        "b": {
+          "idx": 47,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_log_10"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0113",
+      "target_column": null,
+      "formula": "(0.770574802241 / (x61 - 0.541519154438))",
+      "tree": {
+        "a": {
+          "op": "const",
+          "value": 0.7705748022406782
+        },
+        "b": {
+          "a": {
+            "idx": 61,
+            "op": "var"
+          },
+          "b": {
+            "op": "const",
+            "value": 0.5415191544383262
+          },
+          "f": "sub",
+          "op": "bin"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_log_17"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0116",
+      "target_column": null,
+      "formula": "diff((x17 / x33), 2)",
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 17,
+            "op": "var"
+          },
+          "b": {
+            "idx": 33,
+            "op": "var"
+          },
+          "f": "div",
+          "op": "bin"
+        },
+        "f": "diff",
+        "op": "tmp",
+        "w": 2
+      },
+      "terminals_used": [
+        "ofi_z_20",
+        "raw__depth_log_3"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0118",
+      "target_column": null,
+      "formula": "lag((x11 / x66), 7)",
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 11,
+            "op": "var"
+          },
+          "b": {
+            "idx": 66,
+            "op": "var"
+          },
+          "f": "div",
+          "op": "bin"
+        },
+        "f": "lag",
+        "op": "tmp",
+        "w": 7
+      },
+      "terminals_used": [
+        "sell_notional_z_5",
+        "raw__depth_imbalance_20"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0119",
+      "target_column": null,
+      "formula": "(x53 / x35)",
+      "tree": {
+        "a": {
+          "idx": 53,
+          "op": "var"
+        },
+        "b": {
+          "idx": 35,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_log_4",
+        "raw__depth_log_13"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0120",
+      "target_column": null,
+      "formula": "(x44 / diff(x70, 4))",
+      "tree": {
+        "a": {
+          "idx": 44,
+          "op": "var"
+        },
+        "b": {
+          "a": {
+            "idx": 70,
+            "op": "var"
+          },
+          "f": "diff",
+          "op": "tmp",
+          "w": 4
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_imbalance_9",
+        "raw__trade_direction"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0122",
+      "target_column": null,
+      "formula": "(x17 / diff(x59, 5))",
+      "tree": {
+        "a": {
+          "idx": 17,
+          "op": "var"
+        },
+        "b": {
+          "a": {
+            "idx": 59,
+            "op": "var"
+          },
+          "f": "diff",
+          "op": "tmp",
+          "w": 5
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "ofi_z_20",
+        "raw__depth_log_16"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0123",
+      "target_column": null,
+      "formula": "(x31 / x69)",
+      "tree": {
+        "a": {
+          "idx": 31,
+          "op": "var"
+        },
+        "b": {
+          "idx": 69,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_log_2",
+        "raw__signed_trade_flow"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0124",
+      "target_column": null,
+      "formula": "(x7 / x59)",
+      "tree": {
+        "a": {
+          "idx": 7,
+          "op": "var"
+        },
+        "b": {
+          "idx": 59,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "trade_imbalance_5",
+        "raw__depth_log_16"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0126",
+      "target_column": null,
+      "formula": "(x70 / x60)",
+      "tree": {
+        "a": {
+          "idx": 70,
+          "op": "var"
+        },
+        "b": {
+          "idx": 60,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_imbalance_17",
+        "raw__trade_direction"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0127",
+      "target_column": null,
+      "formula": "(x22 / x66)",
+      "tree": {
+        "a": {
+          "idx": 22,
+          "op": "var"
+        },
+        "b": {
+          "idx": 66,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "bid_depth_change_z_5",
+        "raw__depth_imbalance_20"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0128",
+      "target_column": null,
+      "formula": "(abs(x57) / lag(-0.048004848771, 10))",
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 57,
+            "op": "var"
+          },
+          "f": "abs",
+          "op": "un"
+        },
+        "b": {
+          "a": {
+            "op": "const",
+            "value": -0.048004848770552444
+          },
+          "f": "lag",
+          "op": "tmp",
+          "w": 10
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_log_15"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0131",
+      "target_column": null,
+      "formula": "deriv((x33 / x24), 4)",
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 33,
+            "op": "var"
+          },
+          "b": {
+            "idx": 24,
+            "op": "var"
+          },
+          "f": "div",
+          "op": "bin"
+        },
+        "f": "deriv",
+        "op": "tmp",
+        "w": 4
+      },
+      "terminals_used": [
+        "flow_price_efficiency_z_5",
+        "raw__depth_log_3"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0133",
+      "target_column": null,
+      "formula": "pow3(x49)",
+      "tree": {
+        "a": {
+          "idx": 49,
+          "op": "var"
+        },
+        "f": "pow3",
+        "op": "un"
+      },
+      "terminals_used": [
+        "raw__depth_log_11"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0134",
+      "target_column": null,
+      "formula": "(x41 / diff(x66, 4))",
+      "tree": {
+        "a": {
+          "idx": 41,
+          "op": "var"
+        },
+        "b": {
+          "a": {
+            "idx": 66,
+            "op": "var"
+          },
+          "f": "diff",
+          "op": "tmp",
+          "w": 4
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_log_7",
+        "raw__depth_imbalance_20"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0135",
+      "target_column": null,
+      "formula": "(abs(x26) / deriv(x44, 5))",
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 26,
+            "op": "var"
+          },
+          "f": "abs",
+          "op": "un"
+        },
+        "b": {
+          "a": {
+            "idx": 44,
+            "op": "var"
+          },
+          "f": "deriv",
+          "op": "tmp",
+          "w": 5
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__mid_return",
+        "raw__depth_imbalance_9"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0138",
+      "target_column": null,
+      "formula": "(0.557994050129 / diff(x14, 4))",
+      "tree": {
+        "a": {
+          "op": "const",
+          "value": 0.5579940501293952
+        },
+        "b": {
+          "a": {
+            "idx": 14,
+            "op": "var"
+          },
+          "f": "diff",
+          "op": "tmp",
+          "w": 4
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "microprice_displacement"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0142",
+      "target_column": null,
+      "formula": "lag((x54 / x15), 9)",
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 54,
+            "op": "var"
+          },
+          "b": {
+            "idx": 15,
+            "op": "var"
+          },
+          "f": "div",
+          "op": "bin"
+        },
+        "f": "lag",
+        "op": "tmp",
+        "w": 9
+      },
+      "terminals_used": [
+        "ofi_z_1",
+        "raw__depth_imbalance_14"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0145",
+      "target_column": null,
+      "formula": "lag((x1 / x47), 7)",
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 1,
+            "op": "var"
+          },
+          "b": {
+            "idx": 47,
+            "op": "var"
+          },
+          "f": "div",
+          "op": "bin"
+        },
+        "f": "lag",
+        "op": "tmp",
+        "w": 7
+      },
+      "terminals_used": [
+        "htf_rsi_2",
+        "raw__depth_log_10"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0146",
+      "target_column": null,
+      "formula": "lag((x67 / x24), 4)",
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 67,
+            "op": "var"
+          },
+          "b": {
+            "idx": 24,
+            "op": "var"
+          },
+          "f": "div",
+          "op": "bin"
+        },
+        "f": "lag",
+        "op": "tmp",
+        "w": 4
+      },
+      "terminals_used": [
+        "flow_price_efficiency_z_5",
+        "raw__depth_log_20"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0147",
+      "target_column": null,
+      "formula": "lag((x52 / x31), 8)",
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 52,
+            "op": "var"
+          },
+          "b": {
+            "idx": 31,
+            "op": "var"
+          },
+          "f": "div",
+          "op": "bin"
+        },
+        "f": "lag",
+        "op": "tmp",
+        "w": 8
+      },
+      "terminals_used": [
+        "raw__depth_log_2",
+        "raw__depth_imbalance_13"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0148",
+      "target_column": null,
+      "formula": "(pow3(x59) / (x10 + x23))",
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 59,
+            "op": "var"
+          },
+          "f": "pow3",
+          "op": "un"
+        },
+        "b": {
+          "a": {
+            "idx": 10,
+            "op": "var"
+          },
+          "b": {
+            "idx": 23,
+            "op": "var"
+          },
+          "f": "add",
+          "op": "bin"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "buy_notional_z_5",
+        "ask_depth_change_z_5",
+        "raw__depth_log_16"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
+    },
+    {
+      "output_column": "gp_0149",
+      "target_column": null,
+      "formula": "(x34 / x39)",
+      "tree": {
+        "a": {
+          "idx": 34,
+          "op": "var"
+        },
+        "b": {
+          "idx": 39,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      },
+      "terminals_used": [
+        "raw__depth_imbalance_4",
+        "raw__depth_log_6"
+      ],
+      "direction": "unsupervised",
+      "train_ic": null,
+      "validation_ic": null,
+      "n_train": 47682
     }
   ],
   "horizon_model": {
     "type": "standardized_ridge_linreg",
     "formula": "pred[h] = sum_j ((x_j - mean_j) / scale_j) * coefficients[j][h] + intercept[h]",
     "feature_order": [
-      "gp__latent_001__1s__00",
-      "gp__latent_001__1s__01",
-      "gp__latent_001__5s__00",
-      "gp__latent_001__5s__01",
-      "gp__latent_001__10s__00",
-      "gp__latent_001__10s__01",
-      "gp__latent_001__future_mfe_long__5s__00",
-      "gp__latent_001__future_mfe_long__5s__01",
-      "gp__latent_001__future_mae_long__5s__00",
-      "gp__latent_001__future_mae_long__5s__01",
-      "gp__latent_001__future_mfe_short__5s__00",
-      "gp__latent_001__future_mfe_short__5s__01",
-      "gp__latent_001__future_mae_short__5s__00",
-      "gp__latent_001__future_mae_short__5s__01",
-      "gp__latent_001__future_mae_long__10s__00",
-      "gp__latent_001__future_mae_long__10s__01",
-      "gp__latent_001__future_mfe_short__10s__00",
-      "gp__latent_001__future_mfe_short__10s__01",
-      "gp__latent_001__future_mae_short__10s__00",
-      "gp__latent_001__future_mae_short__10s__01"
+      "gp_0000",
+      "gp_0001",
+      "gp_0002",
+      "gp_0004",
+      "gp_0005",
+      "gp_0006",
+      "gp_0007",
+      "gp_0008",
+      "gp_0009",
+      "gp_0010",
+      "gp_0011",
+      "gp_0012",
+      "gp_0014",
+      "gp_0015",
+      "gp_0016",
+      "gp_0017",
+      "gp_0018",
+      "gp_0019",
+      "gp_0020",
+      "gp_0021",
+      "gp_0022",
+      "gp_0023",
+      "gp_0024",
+      "gp_0026",
+      "gp_0027",
+      "gp_0028",
+      "gp_0029",
+      "gp_0030",
+      "gp_0031",
+      "gp_0032",
+      "gp_0033",
+      "gp_0034",
+      "gp_0035",
+      "gp_0038",
+      "gp_0040",
+      "gp_0043",
+      "gp_0044",
+      "gp_0045",
+      "gp_0046",
+      "gp_0047",
+      "gp_0048",
+      "gp_0049",
+      "gp_0050",
+      "gp_0051",
+      "gp_0052",
+      "gp_0053",
+      "gp_0054",
+      "gp_0055",
+      "gp_0056",
+      "gp_0058",
+      "gp_0060",
+      "gp_0062",
+      "gp_0063",
+      "gp_0064",
+      "gp_0065",
+      "gp_0066",
+      "gp_0067",
+      "gp_0068",
+      "gp_0069",
+      "gp_0070",
+      "gp_0071",
+      "gp_0072",
+      "gp_0073",
+      "gp_0074",
+      "gp_0075",
+      "gp_0076",
+      "gp_0077",
+      "gp_0078",
+      "gp_0079",
+      "gp_0080",
+      "gp_0081",
+      "gp_0083",
+      "gp_0084",
+      "gp_0085",
+      "gp_0087",
+      "gp_0088",
+      "gp_0089",
+      "gp_0090",
+      "gp_0091",
+      "gp_0094",
+      "gp_0096",
+      "gp_0097",
+      "gp_0098",
+      "gp_0099",
+      "gp_0100",
+      "gp_0101",
+      "gp_0102",
+      "gp_0104",
+      "gp_0105",
+      "gp_0109",
+      "gp_0111",
+      "gp_0112",
+      "gp_0113",
+      "gp_0116",
+      "gp_0118",
+      "gp_0119",
+      "gp_0120",
+      "gp_0122",
+      "gp_0123",
+      "gp_0124",
+      "gp_0126",
+      "gp_0127",
+      "gp_0128",
+      "gp_0131",
+      "gp_0133",
+      "gp_0134",
+      "gp_0135",
+      "gp_0138",
+      "gp_0142",
+      "gp_0145",
+      "gp_0146",
+      "gp_0147",
+      "gp_0148",
+      "gp_0149"
     ],
     "target_order": [
       "future_return__1s",
@@ -1158,304 +3925,1620 @@
       "5min"
     ],
     "feature_mean": [
-      0.0022261769492875807,
-      -0.34369876490268464,
-      -0.49777382305071577,
-      0.017165001260279086,
-      0.2709422123165867,
-      187.42283805867234,
-      0.931171186093593,
-      -0.01104614620965691,
-      0.9207628791667831,
-      0.6501614000701785,
-      204.7542889226942,
-      -0.016716736189075123,
-      -2.0022261769492924,
-      -0.30080814414861307,
-      0.9687910099696335,
-      -0.024943970504944343,
-      -0.20463401692471786,
-      -0.025761108381507334,
-      -0.007831191406330294,
-      0.0022261769492875807
+      -2.725608651832214,
+      -27.859923924580436,
+      -0.08962022555712507,
+      0.6636631283187205,
+      -0.2689376185611985,
+      -8.991526769213152,
+      -1.4196261362355327,
+      -0.6158061277798492,
+      -0.24620732683489585,
+      0.1800291002375493,
+      0.9482572136838627,
+      0.47905512281982743,
+      0.045095562692357094,
+      -0.08245055286101173,
+      -0.14702850607848994,
+      -24392.382838019454,
+      0.512495579520993,
+      0.04772962373980022,
+      -0.5466988257835397,
+      0.05467644358636058,
+      1.7597603506335127,
+      12.363680366773593,
+      -0.03724391016633982,
+      3.884594416287998,
+      -0.3284562438464683,
+      -0.03287611316609924,
+      0.7153221682848758,
+      8.493610273128244,
+      1.093252923646673,
+      55336.78067074923,
+      -2.4860342022986246,
+      -10.453048247407589,
+      0.2992629271750182,
+      -1.4801626985874383,
+      28366.221918457682,
+      0.014952708029701398,
+      8.897687633615417,
+      -0.3760923063024235,
+      0.5969664801244174,
+      -0.310768240798029,
+      -1.5094651021671976,
+      -10.18775484986514,
+      -1.1208819096288414,
+      0.2335813438375111,
+      -0.10799381922844402,
+      -29.51547662262447,
+      -1.703902575488685,
+      0.007430198869720237,
+      0.15316949422164752,
+      61016631.347178586,
+      -102152.42690326735,
+      -2.1406578595668204,
+      -0.011475930795025353,
+      0.18586919780895692,
+      64.28432491912837,
+      0.027157662050626034,
+      4.025338622521576,
+      60491.29117207785,
+      -0.013156822870044162,
+      -0.9183973228944571,
+      2.9381100223108088,
+      -0.00564378071936721,
+      0.07185815425418374,
+      0.6876127069466554,
+      0.28982827376402986,
+      0.6075856918157768,
+      1.333534232417662,
+      4.893989550957199,
+      0.7029959749959875,
+      -0.08029384701470371,
+      10.695821626223598,
+      5085998.76770959,
+      -0.8522598737763322,
+      -0.7872133168466924,
+      1.671192083995784,
+      0.09861712949921679,
+      -0.5421401050041067,
+      -0.009049069945952422,
+      0.013253359811755922,
+      0.5048146556502047,
+      0.10096314321047263,
+      -4.430853327823087,
+      3.202126568030618,
+      2.6066942280628775,
+      58051.61724131935,
+      32134.658246810723,
+      -0.4738682180751367,
+      1.6455926704480424,
+      1.7339862068318577,
+      -0.0018835000940136447,
+      -441424.3602143669,
+      1.5981074085595133,
+      -0.153592158632406,
+      0.024965084936537856,
+      0.003006357321982635,
+      -97.0659076839215,
+      -0.22259863907897018,
+      5.300451666109288,
+      1.5304503988237608,
+      1.0074274145853117,
+      -1.222018040061312,
+      -1.81465334742318,
+      -15.384973307720735,
+      4239.969562202011,
+      1.9725687407423014,
+      -24.63150926003496,
+      -100.64779227175785,
+      3.841197345276281,
+      -2.4985704160540254,
+      1.753530194497779,
+      -41939.50604230325,
+      0.3672487286834829,
+      10.257495606788076,
+      -0.8289504083895033
     ],
     "feature_scale": [
-      0.9861092742845112,
-      25.68116425900941,
-      0.9861092742845113,
-      0.9079534216586114,
-      1.089392415861434,
-      20921.310516285947,
-      1.0567881308605567,
-      1.1703966278790428,
-      0.10577904869188838,
-      0.07120680447688575,
-      26577.63449802797,
-      1.2331057406847101,
-      0.9861092742845113,
-      1.0553076768719307,
-      0.2736886802450888,
-      1.0063991817503217,
-      110.01769049841953,
-      1.0051058251085536,
-      0.4008544772097545,
-      0.9861092742845112
+      534.2662262698725,
+      4895.547887258629,
+      142.33258625951237,
+      277.9306218650784,
+      185.47196479157094,
+      1909.4875226158388,
+      3960.6546163492035,
+      224.88198868250285,
+      99.31472958751839,
+      50.9405061159547,
+      234.22720609066954,
+      512.9055339065234,
+      9.725542479618134,
+      317.1006952016714,
+      105.56284283564698,
+      1376354.0885997398,
+      5.683110545065261,
+      87.3050616317142,
+      133.3158449291711,
+      20.526533150618864,
+      580.8361114460927,
+      2618.028213881123,
+      50.25776263941738,
+      789.996181926151,
+      131.63566402275782,
+      18.45096581931724,
+      148.75925147753446,
+      1439.081107346653,
+      171.4004616697323,
+      7007733.91579367,
+      407.00364214706514,
+      1594.3252303660859,
+      108.39612932288341,
+      1216.178419370706,
+      10415474.014506722,
+      5.496353314565449,
+      3597.600409860474,
+      79.58113444056931,
+      105.5334242265853,
+      61.224193825239034,
+      630.5919929618469,
+      2052.074482391005,
+      255.85343546240625,
+      14.431100231152127,
+      2528.309945322553,
+      5219.051066466934,
+      222.3636424742021,
+      120.85156636502053,
+      27.969819862477202,
+      7607030050.704633,
+      38901494.27558545,
+      505.86887461478216,
+      3.657652329961715,
+      81.29108663989274,
+      13562.863583546785,
+      102.68725029879919,
+      863.1151149080672,
+      7482948.458860221,
+      76.24401388948291,
+      180.80404846783847,
+      211.69724751007394,
+      1.4699550553866003,
+      15.827267972813312,
+      4.702832000611292,
+      70.13273544980862,
+      274.4018422908981,
+      153.60331566763057,
+      638.8685911809034,
+      154.2344085706202,
+      89.29223559270143,
+      2105.4970824130974,
+      883773496.3231161,
+      435.73658358768154,
+      181.41463489571,
+      301.2415678472524,
+      124.43943730737585,
+      79.47561109076906,
+      3.6379622855234404,
+      1.8262230744401151,
+      145.97161723644254,
+      80.68581318590783,
+      1222.8886130668739,
+      2254.717226392939,
+      549.5164761918405,
+      773893267.9434062,
+      7421952.292974,
+      190.1438688682356,
+      364.794079101621,
+      1383.1137273152988,
+      1.5733280716892055,
+      68215075.08684573,
+      146.58920218017195,
+      61.07214085861,
+      567.9749761889767,
+      3.157432468535036,
+      21114.370831764998,
+      109.455272297878,
+      1242.766330852381,
+      1133.9564542480614,
+      317.80069911035093,
+      202.84744744365395,
+      287.8010849397618,
+      13.90549266052578,
+      2002504.9070018516,
+      10.04530071193885,
+      7421.457127791643,
+      26292.535120572833,
+      888.383618520878,
+      737.2489047541271,
+      355.96956227938097,
+      5853282.077715914,
+      168.9851841558481,
+      2635.223024127403,
+      286.61489381633794
     ],
     "coefficients": [
       [
-        -7.012573833181211e-08,
-        -5.1170307575220475e-06,
-        -6.064401401407322e-06,
-        -1.1329736774379966e-05,
-        -9.972942588221384e-06,
-        -7.962111602698961e-06,
-        -1.9256888526999826e-05,
-        -3.163590403330071e-05,
-        -3.346011914432306e-05,
-        -4.655665025185593e-05
+        -1.6867751275825995e-08,
+        -6.263019662529746e-08,
+        -2.7161879348182614e-08,
+        4.812837475685452e-07,
+        1.1870686951721369e-06,
+        6.543385367226242e-07,
+        1.043516395069895e-06,
+        2.3729494148804493e-06,
+        1.522047847515851e-06,
+        4.898916098981987e-06
       ],
       [
-        -2.3105357680303396e-09,
-        -2.2449077326210953e-08,
-        2.0078122356461037e-07,
-        5.883648384370099e-07,
-        1.7247650233758487e-06,
-        9.852048260885063e-07,
-        -2.574550365115345e-07,
-        5.495300613193029e-07,
-        -1.388757314866352e-06,
-        -5.889802798961901e-07
+        2.1663394177101192e-08,
+        -2.8527731825830476e-09,
+        -6.358429151675558e-08,
+        -2.941750342424225e-07,
+        -1.5447091002183513e-06,
+        -1.7293910669526526e-06,
+        -3.3858954934777907e-06,
+        -4.620940844201626e-06,
+        -4.175292656808326e-06,
+        -4.499676457542114e-06
       ],
       [
-        -7.010036235299693e-08,
-        -5.117098905983236e-06,
-        -6.064501013705961e-06,
-        -1.1330013291280343e-05,
-        -9.973081997454571e-06,
-        -7.962384690852037e-06,
-        -1.9257479289644037e-05,
-        -3.1636404032840564e-05,
-        -3.3460913855527474e-05,
-        -4.655739279998867e-05
+        -1.4042781825075817e-07,
+        -1.5986983137547513e-07,
+        -2.440280364400989e-07,
+        -3.5563298039501315e-07,
+        -7.349086819154004e-07,
+        -1.0524080724389133e-06,
+        4.26084998772589e-07,
+        -1.2356523932790485e-06,
+        1.0339913284146549e-06,
+        -1.1632868330370771e-07
       ],
       [
-        2.3213796451223138e-06,
-        1.993543580585787e-05,
-        2.3530508784117684e-05,
-        4.262663735363814e-05,
-        4.0239956451392315e-05,
-        3.6048751455429706e-05,
-        7.628036803667962e-05,
-        9.839322769144894e-05,
-        0.00012297929736879,
-        0.0001647900635941546
+        -3.059836062144526e-08,
+        -9.371340312238649e-07,
+        -1.6672052535021478e-06,
+        2.3985135013035154e-07,
+        -1.7097241035150148e-07,
+        -3.319060507416256e-07,
+        -1.3307997854090295e-06,
+        -1.9296683983424464e-06,
+        -2.3035981033065635e-06,
+        -1.448776337244869e-06
       ],
       [
-        1.4507430699187173e-07,
-        5.892335832251819e-07,
-        7.148048858680339e-07,
-        -7.862391607118831e-07,
-        -4.508618897650934e-06,
-        -6.437221967571966e-06,
-        -6.962334990797403e-06,
-        -1.0975962048154474e-05,
-        -1.5819313036805013e-05,
-        -2.5514057901586605e-05
+        1.9279112687389252e-07,
+        4.493810891223726e-07,
+        -2.7974275386560616e-06,
+        -2.0934734478641696e-06,
+        -1.0551440551776695e-06,
+        -4.328248856600126e-06,
+        -4.394901556902906e-06,
+        -2.640007386548722e-06,
+        -6.5902948136390296e-06,
+        -7.613610437526443e-06
       ],
       [
-        -1.570602475702752e-07,
-        -1.360671835008295e-07,
-        -7.781483627364608e-08,
-        -9.526115034337749e-09,
-        -6.756137825115523e-07,
-        -8.955198333227692e-07,
-        1.1282083461907627e-07,
-        -1.9657924956599173e-06,
-        -1.5761913996376442e-06,
-        1.3607485141129334e-06
+        -5.567481377065669e-08,
+        -2.479524049803511e-07,
+        -2.481718255548872e-07,
+        -2.8146619142696955e-07,
+        5.107265055677778e-08,
+        4.168192893257995e-07,
+        4.4671787009384e-07,
+        -2.9470060063656962e-08,
+        -9.49828921769378e-07,
+        -7.335368227026716e-07
       ],
       [
-        1.2119780350924355e-06,
-        -8.580144699132028e-07,
-        3.6691377458590574e-07,
-        -4.770160180451506e-06,
-        5.179984618948346e-07,
-        6.094293315782551e-07,
-        -1.2727356861997896e-05,
-        -2.87442509949432e-05,
-        -1.198521980977723e-05,
-        -1.8964675336511712e-05
+        2.6796550592596495e-09,
+        -1.1173081898511501e-07,
+        -2.601192548026989e-07,
+        1.022274405298432e-07,
+        -1.8247739870212333e-08,
+        2.8504168359310955e-07,
+        -1.059215107382473e-06,
+        -9.378530725080248e-07,
+        -9.496737908669538e-07,
+        -6.638575821255122e-07
       ],
       [
-        9.501061214767768e-07,
-        2.7936140278625223e-07,
-        -1.1571786049615592e-06,
-        7.648422986973624e-07,
-        5.279791970238817e-07,
-        4.581007457928156e-06,
-        7.319219343367575e-06,
-        -2.05629669519836e-06,
-        3.385034253076392e-06,
-        -4.515645373085525e-07
+        -3.032612844882396e-08,
+        4.6834140434146935e-08,
+        -5.772171505507359e-08,
+        -2.2366977088869633e-07,
+        -8.34905280998646e-07,
+        -8.280278486245956e-08,
+        4.825740029224079e-07,
+        -2.499599011299055e-07,
+        -1.7227955840099748e-07,
+        -5.477395539339156e-07
       ],
       [
-        4.002373288698581e-07,
-        4.569194217002875e-07,
-        2.93485925596416e-07,
-        -6.214864904637778e-07,
-        -3.983232313368805e-06,
-        -3.6640841900762086e-06,
-        -1.7325072368436345e-05,
-        -2.3579526411438842e-05,
-        -1.3324697645145463e-05,
-        -1.8622925093308197e-05
+        -1.1194462835510373e-07,
+        -4.5003712716723996e-07,
+        -6.362925211069411e-07,
+        5.189839412861755e-07,
+        -2.5895510955542293e-07,
+        -1.3923120688413235e-06,
+        6.708941512715637e-07,
+        1.5372089171492137e-06,
+        -5.215286061911712e-07,
+        -1.1654415506566043e-06
       ],
       [
-        -3.078347715528627e-07,
-        -8.118174603946237e-07,
-        -1.0411613237102372e-06,
-        -6.663371471557823e-08,
-        2.206643695205309e-06,
-        -6.898084758943397e-07,
-        1.5045172703447662e-05,
-        1.5934797860356136e-05,
-        -2.086022551465362e-08,
-        1.2415945054967996e-06
+        -4.75262659557513e-08,
+        -2.0954018306419992e-07,
+        -4.3950737787374e-07,
+        -1.1769330535291509e-06,
+        -1.7617150064025893e-06,
+        -1.4516687103477257e-06,
+        -2.7211416769433513e-06,
+        -3.1784904201359205e-06,
+        -2.922122360786165e-06,
+        -5.210739154370321e-06
       ],
       [
-        -2.8141147081004436e-07,
-        -3.729509469731651e-07,
-        -2.1181273415931732e-07,
-        6.139915518391689e-07,
-        8.660426165105513e-07,
-        5.727191978687902e-07,
-        -1.6211735164511947e-06,
-        -1.7007763274302212e-06,
-        -5.81425525379314e-07,
-        -3.071440277573409e-07
+        2.291874567226975e-09,
+        4.018431105615954e-08,
+        2.0057986494541447e-07,
+        1.2544369509874197e-07,
+        -8.001428370613411e-08,
+        -3.9996204407606695e-08,
+        7.764634850585868e-07,
+        4.753963967697501e-07,
+        -2.180702258108687e-06,
+        1.3604533619120822e-06
       ],
       [
-        1.1904657929918428e-06,
-        1.7551110548663766e-06,
-        2.946325953302493e-06,
-        2.7987503711289238e-06,
-        3.587577587120952e-06,
-        6.135813504667097e-06,
-        5.2143037796376714e-06,
-        2.9322449288157156e-06,
-        2.8137218011637645e-06,
-        -2.2570398648815668e-07
+        6.756669557190746e-09,
+        5.172226399817985e-08,
+        1.2896268783666136e-07,
+        9.40911833451034e-09,
+        1.4935093963338788e-06,
+        1.7351665984663464e-06,
+        -8.948424208669268e-07,
+        9.160261755661501e-07,
+        -1.673979454304476e-06,
+        -1.1508450525473228e-06
       ],
       [
-        7.009463524242694e-08,
-        5.117090982263088e-06,
-        6.064454767029857e-06,
-        1.1329710754274911e-05,
-        9.972980424268588e-06,
-        7.962156337669906e-06,
-        1.9257393993631444e-05,
-        3.1636387833292106e-05,
-        3.34605335223211e-05,
-        4.6556639000853715e-05
+        -4.424027901323366e-08,
+        6.992208440081435e-08,
+        1.6765557264929354e-07,
+        3.3541644936990956e-07,
+        2.385687110434445e-07,
+        5.00380814079835e-07,
+        -1.2793337424762807e-06,
+        5.221190864589441e-07,
+        1.7062413668294157e-06,
+        9.507337781498961e-07
       ],
       [
-        2.0784715175821213e-06,
-        5.89789941645952e-06,
-        7.478689325410634e-06,
-        6.064030989449871e-06,
-        7.026883751431718e-06,
-        5.994909695586008e-06,
-        8.106106161314115e-06,
-        8.449000225430794e-06,
-        9.30503112121482e-06,
-        1.4108385972316046e-05
+        -5.046233317139243e-07,
+        -8.685950524277035e-07,
+        -1.3754890425677747e-06,
+        -1.8166575374268823e-06,
+        -3.0804104563603333e-06,
+        -1.6937851973594297e-06,
+        3.322249835928337e-07,
+        -3.1027638731885825e-06,
+        -1.0973544480908057e-06,
+        -3.780540584551448e-06
       ],
       [
-        -4.0380584351304497e-07,
-        -6.941525684418514e-07,
-        6.280337079000396e-07,
-        5.163572561782638e-07,
-        3.131314084881689e-07,
-        3.072012523324196e-06,
-        5.524597602443523e-06,
-        1.1143124339934909e-05,
-        1.261980166144861e-05,
-        6.03431987087673e-06
+        1.3374886349178383e-07,
+        2.849266827198507e-07,
+        4.5504625088614585e-07,
+        5.859910156755162e-07,
+        6.67613213018169e-07,
+        1.2060966537486888e-06,
+        2.00427313275676e-06,
+        1.5255546654736249e-06,
+        1.0971203263814629e-06,
+        3.2777308740186427e-06
       ],
       [
-        -1.3206881951527587e-07,
-        4.427950104936668e-07,
-        3.839197561374561e-07,
-        1.343410795250964e-06,
-        2.1373364309765084e-06,
-        3.1035515767958844e-06,
-        -1.4175565145596152e-06,
-        -4.09391833178203e-06,
-        8.09803038376876e-07,
-        9.544193137507742e-06
+        -1.6712574280131948e-07,
+        3.7887929983301525e-07,
+        1.5807536719671535e-07,
+        -6.150743885118876e-07,
+        -4.614904566879017e-07,
+        4.1986249595249596e-07,
+        -1.7526921957850434e-06,
+        -1.257156120045519e-06,
+        -2.853769682203291e-06,
+        -2.5476268541273486e-06
       ],
       [
-        -4.6821419872953304e-08,
-        -1.001102716699308e-06,
-        -5.116497865599064e-07,
-        -9.274082373574171e-07,
-        -1.241300950566744e-06,
-        -2.9321193291547398e-06,
-        -2.722115778481539e-06,
-        -3.5741391386114723e-06,
-        -4.667332287429769e-06,
-        -5.745847409253025e-06
+        -4.024843729564867e-08,
+        9.446805386621438e-08,
+        5.15780008549574e-07,
+        -1.345353606947367e-07,
+        -8.869663643999247e-07,
+        -2.002526444129256e-07,
+        1.0069863241163324e-06,
+        -7.356218578708304e-07,
+        5.095488678760534e-06,
+        5.820381424498494e-06
       ],
       [
-        2.1163794094788474e-07,
-        1.9650357364830312e-07,
-        5.969334518503612e-07,
-        1.517467876619476e-06,
-        -7.538316324448572e-07,
-        -1.1713441525820397e-06,
-        -1.6179422098902716e-06,
-        -3.986281663726126e-06,
-        -1.0536727893347597e-06,
-        1.6424192672582324e-06
+        1.2200951390117307e-07,
+        -2.2886579404014817e-08,
+        -1.2332958502574092e-07,
+        8.404642849563837e-08,
+        3.585488610205623e-07,
+        5.875958348933121e-07,
+        1.0132876862628243e-06,
+        1.2959718171116613e-06,
+        1.7185579245449585e-06,
+        1.0166438866125762e-06
       ],
       [
-        -3.0911419230408673e-06,
-        -1.0149187579651775e-05,
-        -1.3565157884788912e-05,
-        -1.2697489459404763e-05,
-        -1.811154034522565e-05,
-        -1.6606666217304017e-05,
-        -4.007270681306786e-06,
-        -1.832061401550204e-05,
-        -2.333998232320945e-05,
-        -3.696561490128301e-05
+        2.9477276263465447e-07,
+        5.571658983865013e-07,
+        9.429250277263539e-07,
+        1.1017538962029756e-06,
+        8.16928367425017e-07,
+        7.000101909976734e-07,
+        6.191457663904571e-07,
+        1.8349132965856373e-06,
+        1.3649181321224841e-06,
+        3.147593434529601e-06
       ],
       [
-        -7.013137694524326e-08,
-        -5.117030066019005e-06,
-        -6.064376113333067e-06,
-        -1.1329870703060434e-05,
-        -9.97297739839383e-06,
-        -7.962294792534214e-06,
-        -1.9257193482158018e-05,
-        -3.1636099688269385e-05,
-        -3.34603481558323e-05,
-        -4.655720065445316e-05
+        2.024584973419691e-08,
+        8.136191165675894e-08,
+        3.536049545557887e-07,
+        3.3414193279504415e-07,
+        4.49485688002587e-07,
+        5.536748144697694e-07,
+        -7.605371661828797e-07,
+        8.128045724831697e-07,
+        1.824176253741816e-06,
+        1.2313585128686033e-06
+      ],
+      [
+        -1.6747468080462536e-07,
+        -2.6475511479494543e-08,
+        2.8677015442612517e-07,
+        -1.7854893723291154e-06,
+        -2.569765547879181e-06,
+        -2.761212018459176e-06,
+        -3.326242601329795e-06,
+        -4.178300587448457e-06,
+        -4.996777895905756e-06,
+        -5.853148958971718e-06
+      ],
+      [
+        -1.3608250352717889e-09,
+        8.713566557418735e-08,
+        3.45233731862544e-07,
+        3.2389213156011263e-07,
+        3.3304664410512175e-07,
+        3.45492996638041e-07,
+        3.649093634700612e-07,
+        1.0900425217873554e-06,
+        8.81098645753211e-07,
+        3.547078464185015e-06
+      ],
+      [
+        -8.925202791676633e-08,
+        9.689452182767172e-08,
+        2.490724003505929e-07,
+        1.7907718884131132e-07,
+        4.800612800859581e-07,
+        2.765572258830078e-07,
+        2.4902206093538108e-06,
+        8.383663581252221e-07,
+        2.118059065785683e-06,
+        1.6095308860847556e-06
+      ],
+      [
+        1.0298281401993705e-08,
+        8.478315146439478e-08,
+        3.475442157943193e-07,
+        3.297793494265444e-07,
+        2.512678774495743e-07,
+        2.2633680974199225e-07,
+        2.3844091101322603e-07,
+        9.02240198633348e-07,
+        6.731490745047794e-07,
+        3.3954930893990594e-06
+      ],
+      [
+        3.7820520676263334e-07,
+        5.734930929175723e-07,
+        5.338254811488732e-07,
+        4.889957868281172e-07,
+        1.0426976442172308e-06,
+        2.124996718267217e-06,
+        1.4357780767538265e-06,
+        5.357698814969504e-06,
+        5.005365699971582e-06,
+        6.2310511534370915e-06
+      ],
+      [
+        9.25623408523109e-08,
+        -1.2677884900705484e-07,
+        -7.417870496379099e-07,
+        -2.0940708944661875e-06,
+        -1.3141421858030026e-06,
+        -3.3708682822828426e-07,
+        1.3778471801262642e-07,
+        1.1333575995055536e-06,
+        2.5184133759215183e-07,
+        -2.3723855898612649e-07
+      ],
+      [
+        -3.436489280365091e-08,
+        -2.8925104716626236e-07,
+        -3.4791930747857084e-07,
+        -3.643345453373056e-07,
+        -7.841241031573288e-07,
+        -1.9046889049393154e-06,
+        -1.1959333989960706e-06,
+        -2.596697370052247e-06,
+        -2.599856475443716e-06,
+        -4.114464171404155e-06
+      ],
+      [
+        4.195485209373159e-09,
+        4.804498026174126e-08,
+        -5.4938353696384526e-08,
+        -8.169206301524939e-08,
+        -9.858155668275631e-07,
+        -9.881738352814565e-07,
+        7.775636082667462e-08,
+        3.4781933495550395e-07,
+        -6.996915481129672e-08,
+        7.251207033107739e-07
+      ],
+      [
+        3.645315177620924e-08,
+        4.2963632605781985e-08,
+        3.0042706399801057e-07,
+        -2.2947325039754304e-07,
+        -2.952712909506425e-07,
+        3.2920139829858896e-07,
+        2.458469303383489e-06,
+        1.0161917363558758e-06,
+        4.607618115440408e-06,
+        3.4191291486991557e-06
+      ],
+      [
+        -8.653151098906288e-08,
+        2.3440078784235474e-07,
+        -1.0916597382645393e-06,
+        -5.714866781308698e-07,
+        2.2131897586077273e-07,
+        1.4233545451868967e-06,
+        -1.2514751370023955e-07,
+        -9.155056070425871e-07,
+        -8.268510044531779e-07,
+        -1.4008639056296562e-06
+      ],
+      [
+        1.515916151261985e-08,
+        5.53603722746224e-07,
+        3.968215992005637e-07,
+        -4.419502640793275e-08,
+        3.4604581104167344e-07,
+        -7.828902132681861e-07,
+        7.242126737862219e-07,
+        8.246586842298101e-07,
+        2.0532638839117376e-06,
+        2.422011094376046e-06
+      ],
+      [
+        -6.383855750055019e-08,
+        -7.645871126726445e-08,
+        -3.062043510343948e-08,
+        -1.5730160100903644e-07,
+        1.0633856309538716e-06,
+        4.320494956721878e-07,
+        4.6225126896258343e-07,
+        3.3451149275067136e-07,
+        1.2971956696893932e-06,
+        3.445669338278603e-06
+      ],
+      [
+        2.6907510322177417e-08,
+        4.547644365100285e-07,
+        7.337804810627814e-07,
+        1.2866415123000673e-06,
+        8.72101793895902e-07,
+        1.8560582770100395e-06,
+        -8.721916533055445e-08,
+        8.380617369619177e-07,
+        2.2402971560628505e-06,
+        3.213215103472964e-06
+      ],
+      [
+        -7.968722511939829e-08,
+        1.6556733178916498e-07,
+        9.077631603264237e-08,
+        1.1203815025123328e-07,
+        -6.276913917493796e-07,
+        -5.761001494587272e-07,
+        -4.4029648804503216e-08,
+        5.321555602877835e-07,
+        5.20298913803178e-07,
+        -5.546494497930075e-07
+      ],
+      [
+        -6.646549328219946e-07,
+        -5.346277088654665e-07,
+        -3.415513681284129e-07,
+        -4.5657026741040756e-07,
+        -2.220052511619815e-07,
+        -1.6450143035034773e-07,
+        2.974659125167119e-08,
+        1.882642173695623e-07,
+        -5.210191034984255e-07,
+        -3.332356314789846e-07
+      ],
+      [
+        4.89155455211263e-07,
+        3.921278561385336e-07,
+        -2.7674180520616752e-08,
+        1.357740816570665e-06,
+        4.412495482065311e-06,
+        2.2774926446383827e-06,
+        1.0316193663028115e-06,
+        1.868128525726379e-06,
+        5.05229983437044e-06,
+        2.20194725999734e-06
+      ],
+      [
+        -3.1880604226136395e-08,
+        1.5818779121046395e-08,
+        -3.9666943885444363e-07,
+        -1.0736079747592487e-06,
+        -6.507398801251561e-07,
+        -1.1911800929563929e-06,
+        -2.6223700147404625e-07,
+        -7.994036219117775e-07,
+        -3.179965317586958e-08,
+        7.608579002752949e-07
+      ],
+      [
+        9.742625635171625e-08,
+        3.4447821099146656e-07,
+        5.768192538499656e-07,
+        9.98895954106432e-07,
+        1.0684855670294262e-06,
+        3.567557706345689e-06,
+        1.2197912737415474e-06,
+        1.3720919286381014e-06,
+        3.3149925531245793e-07,
+        2.5004989872419108e-06
+      ],
+      [
+        1.5166413739484308e-08,
+        -1.7331450890838328e-07,
+        -2.2540657232471012e-07,
+        8.319244613974122e-07,
+        2.44477877849247e-06,
+        1.8094985367582607e-06,
+        1.3258597255083995e-06,
+        4.838197100753098e-07,
+        -1.1656070195636246e-07,
+        3.7057235411847845e-07
+      ],
+      [
+        5.975763370090051e-09,
+        -4.0061276096972873e-07,
+        -6.770100100303667e-07,
+        -2.0999479468079912e-07,
+        -5.011389214112927e-07,
+        -2.49694172465878e-08,
+        5.142803833484709e-07,
+        -6.737478289003784e-07,
+        5.48710335622158e-08,
+        -8.677870433868724e-07
+      ],
+      [
+        -6.137049788267685e-09,
+        -1.6928258738472605e-07,
+        -2.2410736124558275e-07,
+        -2.6123236979692267e-07,
+        3.226886089587008e-08,
+        -6.561923937088572e-07,
+        -2.9498264084152983e-07,
+        9.198692438261546e-07,
+        3.4746764911995143e-06,
+        2.8172642309487575e-06
+      ],
+      [
+        -1.4511345625221299e-08,
+        -1.2261653279932645e-07,
+        -6.669962784898604e-07,
+        -6.71543880084839e-07,
+        -1.0907857134693485e-06,
+        -1.379702661791771e-06,
+        -1.8353822437051053e-06,
+        -2.8309010721159194e-06,
+        -2.252810253258413e-06,
+        -1.2908821014488074e-06
+      ],
+      [
+        -3.231390398391544e-07,
+        -7.294545074891419e-07,
+        -9.681273790556814e-07,
+        -7.706038339811934e-07,
+        6.401131084811793e-07,
+        7.349164586720851e-07,
+        -3.5068569976163063e-06,
+        -1.2106696928492234e-06,
+        -3.4059357560664776e-07,
+        -2.5961323865396137e-06
+      ],
+      [
+        -6.981061345424566e-09,
+        8.34999844862469e-08,
+        3.183898799083474e-07,
+        1.5672708359546904e-06,
+        1.3601952912341098e-06,
+        7.550604567420561e-07,
+        2.296519895890526e-06,
+        1.3152706931865395e-06,
+        -1.5589856945532339e-06,
+        1.136384787830585e-06
+      ],
+      [
+        -1.0897021828295255e-08,
+        -1.3221233703159539e-08,
+        -2.9110921473578767e-09,
+        7.931055034561738e-08,
+        4.821070895967433e-07,
+        5.456933744711853e-07,
+        1.0093541639669263e-06,
+        1.2916208006108174e-06,
+        1.1274940855330144e-06,
+        1.3110563587170194e-06
+      ],
+      [
+        -8.628976071637324e-10,
+        2.905215376079446e-08,
+        -5.128965741931058e-08,
+        3.166269269121545e-07,
+        2.1208998086438137e-07,
+        2.8716901758532674e-07,
+        1.5509490199184785e-07,
+        1.9289778283944596e-06,
+        2.052348105691901e-06,
+        -4.6506253023805626e-07
+      ],
+      [
+        -1.8993491155631608e-07,
+        -7.499085284783837e-07,
+        2.4794842486225935e-06,
+        2.3379730086107207e-06,
+        1.013537681813953e-06,
+        1.0521671495506311e-07,
+        2.3240303054251663e-06,
+        7.386622535040248e-07,
+        6.130173387000923e-07,
+        2.8779129373081627e-06
+      ],
+      [
+        9.558789809834801e-09,
+        -1.8291786288581317e-08,
+        -3.3081634900334375e-08,
+        -1.5323221319331754e-08,
+        -2.6059142443765803e-08,
+        -1.5117236386578948e-07,
+        1.1874255587199932e-07,
+        1.7032285473881677e-07,
+        1.8663042953874535e-07,
+        2.832854926786753e-07
+      ],
+      [
+        3.5815788726277385e-07,
+        8.132960954103474e-07,
+        1.2001211369290266e-06,
+        1.4864935127940583e-06,
+        4.6853499779534726e-07,
+        -3.6802057335569163e-07,
+        -2.015557720680897e-06,
+        -2.956169435819686e-06,
+        -4.408505417501546e-06,
+        -1.0061795162363724e-06
+      ],
+      [
+        1.1719961153371775e-08,
+        5.437533809362716e-08,
+        1.390983621600057e-07,
+        5.391952647273112e-07,
+        1.0054209365511924e-06,
+        1.5686886463398281e-06,
+        2.944866212737199e-06,
+        2.020207203671492e-06,
+        3.3214409313745177e-06,
+        2.1859063839686708e-06
+      ],
+      [
+        4.128219948325711e-08,
+        8.511782375675857e-07,
+        5.395677930365724e-07,
+        -3.393023559598666e-07,
+        -2.6373168379530206e-06,
+        -2.1843978258199074e-06,
+        -4.3012670488791876e-07,
+        1.1485143969655377e-06,
+        3.0248085288129516e-06,
+        1.0711956222619568e-06
+      ],
+      [
+        -6.339752676252946e-08,
+        -9.729435395368528e-07,
+        -1.856558406248295e-06,
+        -1.0209355213262672e-06,
+        -1.5624872995764477e-06,
+        -3.0198839263787063e-06,
+        -6.92892083963478e-06,
+        -8.743603507084492e-06,
+        -6.155964304645973e-06,
+        -9.84357456041799e-06
+      ],
+      [
+        -7.932721807243692e-08,
+        2.474198384712562e-07,
+        -7.217886673393323e-07,
+        -2.731948991875092e-07,
+        -4.978883531916755e-07,
+        -1.343119678692324e-07,
+        -1.6294687007775722e-06,
+        1.5221778765653951e-06,
+        1.24738529684747e-06,
+        7.548247035582649e-07
+      ],
+      [
+        -2.670245976455545e-07,
+        -9.492593373926063e-07,
+        -9.977119799269144e-07,
+        -8.532919490541565e-07,
+        -4.5076858519261175e-07,
+        -4.989929176254736e-07,
+        -3.0176491344119357e-06,
+        -3.0302269587300204e-06,
+        -6.252341589438043e-06,
+        -5.895484069045809e-06
+      ],
+      [
+        2.3078281917449337e-08,
+        1.9126836848494804e-08,
+        5.470553842760049e-09,
+        1.0809239999573775e-08,
+        7.045023538194505e-08,
+        2.8437910764293644e-07,
+        -3.1980402031264866e-07,
+        -1.916420900437732e-07,
+        9.447343789093705e-07,
+        1.5126890463236756e-06
+      ],
+      [
+        -5.550337328926287e-08,
+        4.946097897801188e-08,
+        -9.559297195199375e-08,
+        -1.7540678514976963e-07,
+        -7.596744512227156e-07,
+        -8.26975591334321e-07,
+        7.042126958078185e-07,
+        6.545297636218549e-07,
+        5.338429305831557e-06,
+        5.320966365788758e-06
+      ],
+      [
+        2.1644981353574605e-09,
+        1.1768113359117681e-07,
+        3.618350865745838e-07,
+        4.5485366638843373e-07,
+        5.091413252911053e-07,
+        1.6774239431426076e-07,
+        -2.53450334424804e-07,
+        -1.290118788777275e-07,
+        -2.6915402264002807e-06,
+        -2.7434593086715216e-06
+      ],
+      [
+        2.2608293742666533e-07,
+        -3.391100966024834e-08,
+        -3.445940279703882e-07,
+        1.275101131135896e-06,
+        -2.5382595606775457e-09,
+        -9.204926708197642e-07,
+        2.9115533020630405e-07,
+        -4.291288334967247e-06,
+        -2.41798346661479e-06,
+        -3.723457611620434e-06
+      ],
+      [
+        9.091732301292537e-08,
+        2.552436975625853e-07,
+        2.971419350717418e-07,
+        -4.082151661548567e-07,
+        -1.1031890685565347e-08,
+        1.5192657182822572e-06,
+        2.4186521625096933e-06,
+        3.1206338512458296e-06,
+        6.764031011937947e-07,
+        5.056909929662898e-07
+      ],
+      [
+        -1.1850157893181139e-07,
+        -2.6264549407652117e-07,
+        -1.609760078232096e-07,
+        4.153974796014211e-07,
+        9.948627354763174e-07,
+        1.05404066359843e-07,
+        2.4464582456409734e-06,
+        4.140020759633326e-06,
+        3.739372112290893e-06,
+        4.751516779191394e-06
+      ],
+      [
+        -2.310004638201661e-07,
+        1.513438718189816e-07,
+        1.3631293307251754e-08,
+        -2.620122375113971e-07,
+        -2.7169499334527967e-07,
+        -4.928439189435054e-07,
+        6.196155396701818e-07,
+        -4.554198550580499e-07,
+        -4.723400976757518e-07,
+        2.497440758643982e-07
+      ],
+      [
+        -2.171813740513126e-07,
+        -2.4088840238947296e-07,
+        -2.3686571373142742e-07,
+        -1.4320177424272097e-06,
+        -7.530459790798291e-07,
+        -1.8047087644871973e-06,
+        -5.838708389659644e-07,
+        -2.533001756251879e-06,
+        -3.691191559283373e-06,
+        -2.48543014694311e-06
+      ],
+      [
+        1.5598741871585726e-07,
+        -5.170905201839999e-08,
+        -2.9069754909651785e-07,
+        7.753134684273803e-08,
+        -2.9069565638339643e-07,
+        -1.24788852219685e-06,
+        -1.990363540257146e-06,
+        -7.327789666814204e-07,
+        -1.6349153179324884e-08,
+        1.4090632003623602e-07
+      ],
+      [
+        -4.625059358468755e-07,
+        -2.013098435910362e-08,
+        6.107549430260461e-07,
+        -3.3868624752958487e-07,
+        -7.544294657889815e-07,
+        -7.880064363649682e-07,
+        -4.84525189019803e-07,
+        -2.6312565051603215e-06,
+        -5.105489268584566e-06,
+        -8.677229483820095e-06
+      ],
+      [
+        -2.4517800388477312e-08,
+        -6.86965515554789e-08,
+        -5.426447734475012e-07,
+        -5.805491221371461e-07,
+        -3.4407240156441734e-07,
+        -8.46704463892852e-07,
+        1.942944375678481e-07,
+        -1.0390941873952913e-06,
+        -8.379981877571073e-07,
+        -4.060674573752812e-07
+      ],
+      [
+        -3.826699079321995e-08,
+        -2.484408124547998e-07,
+        -1.994689777528327e-08,
+        -1.0166155875867365e-07,
+        6.936202049834601e-07,
+        2.148135829529564e-06,
+        7.107680315330067e-07,
+        6.444700029781128e-07,
+        -2.3701992898589526e-07,
+        -1.2911374597914429e-06
+      ],
+      [
+        -1.862458464739213e-09,
+        -2.313036152439534e-07,
+        -1.2412544064120626e-07,
+        -5.6099192809873036e-08,
+        -1.22281878548549e-07,
+        -3.2634176543436606e-07,
+        -8.710163364735714e-07,
+        2.7844274063094445e-07,
+        -1.520351784040395e-06,
+        -2.7600288144378055e-06
+      ],
+      [
+        -2.6318914037258132e-08,
+        1.072268901592792e-08,
+        4.2290000856819667e-07,
+        4.418900926706363e-07,
+        1.3078931490098404e-07,
+        -7.599223933866421e-08,
+        -1.096443786323952e-06,
+        -1.0908474867243947e-06,
+        -3.647327803828826e-06,
+        -2.074458602897181e-06
+      ],
+      [
+        8.727171283477048e-09,
+        1.6919472156039464e-07,
+        1.41962997404066e-07,
+        1.4369825744160317e-07,
+        5.499987932616795e-07,
+        5.357997331312838e-07,
+        2.3435140129318397e-07,
+        7.480966416599966e-08,
+        6.452428150241193e-07,
+        -7.899688724270608e-07
+      ],
+      [
+        3.516917946659516e-08,
+        1.0914144036433916e-07,
+        3.1196833073668783e-07,
+        8.352098473585882e-07,
+        1.3594959177435511e-06,
+        3.69076438165374e-07,
+        2.0207696184349975e-06,
+        7.644127126417872e-07,
+        9.553641288668257e-07,
+        -6.729904688583488e-07
+      ],
+      [
+        1.1034145130394879e-08,
+        7.236604470149171e-07,
+        5.530186257268983e-07,
+        1.419625103780299e-06,
+        1.4674922715646749e-06,
+        7.230632200608561e-07,
+        5.264041982803338e-07,
+        -2.7810408400214556e-07,
+        -2.5708349696770446e-06,
+        -6.476964352852278e-06
+      ],
+      [
+        1.0851185041344411e-08,
+        -2.6180599789832595e-07,
+        -3.7811186641436125e-07,
+        -2.747130184450033e-07,
+        -1.0211106386170399e-06,
+        -1.3316118465448957e-06,
+        -8.888327247622351e-07,
+        -1.0581374835994655e-06,
+        -6.708020868517428e-06,
+        -5.9182696505084954e-06
+      ],
+      [
+        6.643134352882907e-09,
+        -2.477718938107486e-07,
+        -6.069555147345352e-07,
+        -9.645631448782008e-07,
+        -5.371823757385923e-07,
+        -3.589987087236366e-08,
+        -2.439764132069697e-07,
+        -1.6370945877545403e-07,
+        -9.242962687587634e-07,
+        -5.37437871016207e-07
+      ],
+      [
+        4.663589473894974e-09,
+        6.28375162414177e-08,
+        1.705905457378094e-08,
+        3.252367522875283e-07,
+        5.256661330358603e-07,
+        3.4907203458352037e-07,
+        -1.768859407701869e-07,
+        6.261788979408686e-07,
+        -2.262394714068377e-06,
+        -2.491410796673358e-06
+      ],
+      [
+        2.308113479274627e-08,
+        -7.369602099037578e-08,
+        -8.711056684579353e-08,
+        -1.27453910949675e-07,
+        -6.073780028317352e-07,
+        1.4959025364706232e-06,
+        2.4552293556268943e-06,
+        -1.2724265261275566e-06,
+        1.5637790689460616e-07,
+        -9.297332336450964e-07
+      ],
+      [
+        1.1202858468506732e-07,
+        1.3998126099823367e-06,
+        1.3110760455163304e-06,
+        1.9199791147174103e-06,
+        2.6284634436930554e-06,
+        1.7522482465309467e-06,
+        3.638565617212577e-06,
+        5.441759514511354e-06,
+        6.294773975880108e-06,
+        6.855136918320405e-06
+      ],
+      [
+        -6.221878177133641e-08,
+        -2.8562112759169444e-07,
+        -7.079984740357986e-07,
+        -8.655060083387018e-07,
+        -1.3986277440041122e-06,
+        -6.542931031343411e-07,
+        -3.298674151891002e-07,
+        -1.1646145631045682e-06,
+        -2.086570718521829e-06,
+        -1.6743171962716273e-06
+      ],
+      [
+        -2.4956156747032984e-08,
+        -1.4964429850453913e-07,
+        -2.2922347638418997e-07,
+        -2.952750850775389e-07,
+        -1.4930543317814074e-06,
+        -1.0790594821025161e-06,
+        9.821359624966128e-07,
+        -3.0034685629115846e-07,
+        1.0421874195618638e-06,
+        -1.5183840486181959e-06
+      ],
+      [
+        -7.262592531084334e-08,
+        -3.342264465916777e-07,
+        -6.086092404954003e-08,
+        -1.0447884534736919e-07,
+        7.497957683305606e-07,
+        -1.1693740419719532e-07,
+        -2.339104462578135e-06,
+        -6.482590655194445e-07,
+        8.589613659213077e-07,
+        1.21059157407572e-07
+      ],
+      [
+        -1.539528060782592e-07,
+        -7.058654216083634e-07,
+        -3.094924918769596e-07,
+        -1.3109852230970432e-06,
+        -3.0735343943698704e-06,
+        -3.1563496582079145e-06,
+        -3.033425099001899e-06,
+        -5.9498947609257215e-06,
+        -5.968856367210308e-06,
+        -6.33874913432299e-06
+      ],
+      [
+        -6.211598978835787e-08,
+        -1.128125563628702e-07,
+        8.021103199812383e-08,
+        2.3147585575733732e-07,
+        6.049561658959589e-07,
+        5.804728076617606e-07,
+        5.746440342694028e-08,
+        -6.97167050916369e-07,
+        -1.1902127047878679e-06,
+        -6.867402784002827e-07
+      ],
+      [
+        2.642117859575251e-07,
+        1.2297679487648278e-06,
+        6.077454257508043e-07,
+        1.69715230046509e-07,
+        1.0181303711706878e-08,
+        1.9224056947762984e-07,
+        5.902972044280356e-07,
+        9.18154004657585e-07,
+        2.8058741944027276e-06,
+        4.434784265709076e-06
+      ],
+      [
+        6.228586564518483e-08,
+        2.1822267299051637e-08,
+        2.2013152659375975e-07,
+        7.588038890305439e-07,
+        9.694955485097173e-07,
+        7.722132022841923e-07,
+        1.613605343945064e-07,
+        1.2272972178960292e-06,
+        -4.5193746036708217e-07,
+        -2.8538857893818314e-06
+      ],
+      [
+        -3.5354670993090195e-08,
+        -2.640549863467795e-07,
+        -5.466503696945498e-07,
+        -4.770884825250687e-07,
+        -9.630052408119868e-07,
+        -1.9949751396093797e-06,
+        3.0457484841813405e-06,
+        4.669432373281549e-06,
+        5.047654996566211e-06,
+        5.877861937602871e-06
+      ],
+      [
+        6.197407107673165e-08,
+        2.5865483394042506e-07,
+        2.3261809704629483e-07,
+        2.667334690559031e-07,
+        8.475885766245671e-07,
+        1.1098148771998915e-06,
+        -4.0451117402198306e-08,
+        -1.3732153762848736e-06,
+        -2.699658283075561e-06,
+        -9.247029006030915e-07
+      ],
+      [
+        1.4644200303193028e-07,
+        9.076741142984226e-07,
+        1.1882945165329992e-06,
+        1.8359853748397662e-06,
+        3.124550473876253e-06,
+        3.7079957977132185e-06,
+        -4.308759194564846e-07,
+        3.997776291876717e-06,
+        4.173930326437814e-06,
+        6.889570751365604e-06
+      ],
+      [
+        2.085015736395981e-08,
+        -3.733959306401845e-07,
+        -1.985233034090563e-07,
+        4.735786547112962e-07,
+        7.370509404404855e-07,
+        5.32315616430815e-07,
+        1.5583254594936447e-08,
+        -3.9247635364341696e-06,
+        -2.3161041308917945e-06,
+        -5.826762372137711e-06
+      ],
+      [
+        -2.3408609629583427e-09,
+        -6.574455910956091e-09,
+        -2.0473826452502043e-08,
+        -1.735725114446971e-07,
+        -2.944956747157301e-07,
+        1.1905847731440577e-06,
+        1.3105292738242096e-06,
+        9.943233934795134e-07,
+        2.0318479008500758e-06,
+        -7.35741782418641e-07
+      ],
+      [
+        2.56538043695608e-08,
+        1.9999458583244878e-07,
+        3.696571129593644e-07,
+        4.5205050849063115e-07,
+        3.6688298254577353e-07,
+        7.954050469106998e-07,
+        1.6980978148044557e-07,
+        -1.232926996997345e-07,
+        5.103701442476931e-06,
+        4.870508997274354e-06
+      ],
+      [
+        4.3692751184798205e-09,
+        -2.0780894359582895e-08,
+        8.1116380001764e-08,
+        -2.1970899268029067e-08,
+        -2.795693151117701e-07,
+        -4.2557511201487076e-07,
+        -2.8488610293638614e-07,
+        -1.6366241492704733e-07,
+        -1.9358102718835084e-07,
+        -9.521754298275586e-08
+      ],
+      [
+        -3.2397824625999473e-09,
+        -1.2286947132580041e-08,
+        -1.3194468457883833e-07,
+        -1.1921102265868667e-07,
+        8.492674287231752e-08,
+        -1.3767866253736473e-07,
+        -5.589192579774108e-07,
+        9.824012918796516e-07,
+        2.9534474751429892e-06,
+        2.3349476789152532e-06
+      ],
+      [
+        -3.136064045792163e-08,
+        -2.5762196699195247e-08,
+        -1.8876062234446197e-07,
+        -4.9276394926718866e-08,
+        -1.0752401039156415e-06,
+        -7.527231541815699e-07,
+        -3.379695904420959e-07,
+        6.816521680333366e-07,
+        -6.94942374472637e-08,
+        6.164312713432574e-07
+      ],
+      [
+        -6.528278177730123e-09,
+        -1.0523634273944286e-07,
+        -2.007352594766831e-07,
+        -2.7675739779596444e-08,
+        6.19764129989076e-08,
+        -4.2421388280645945e-07,
+        9.63708419921134e-07,
+        5.815802337799684e-07,
+        -6.890048126244357e-07,
+        1.9213094783041484e-06
+      ],
+      [
+        2.08925800440235e-08,
+        1.1816570567729853e-07,
+        2.3128337156703857e-08,
+        8.420266186954272e-08,
+        -2.820968076727974e-07,
+        -8.987179851449938e-07,
+        -3.2635988998619754e-07,
+        -2.489247637438561e-07,
+        1.3463432979928405e-07,
+        5.224022213967658e-07
+      ],
+      [
+        2.132872230116623e-07,
+        -2.005234576499221e-07,
+        -3.834731721488104e-07,
+        -9.96386339216966e-07,
+        -7.585830393202335e-07,
+        -1.9253820366384094e-06,
+        -4.223846042098881e-06,
+        -2.6093573025383816e-06,
+        -2.6879467139111377e-06,
+        -2.2207190994064688e-06
+      ],
+      [
+        -4.339794698938003e-12,
+        2.190800071745802e-07,
+        2.625834859685944e-07,
+        2.7924208708900263e-07,
+        1.051041409705918e-06,
+        1.4530038920882945e-06,
+        3.883909135151943e-06,
+        2.487115039638337e-06,
+        7.942559956364521e-06,
+        7.912712762574678e-06
+      ],
+      [
+        3.156776605001508e-07,
+        2.114420931885299e-07,
+        1.4718936358125564e-07,
+        1.009016198889142e-06,
+        7.840837667085968e-07,
+        2.5749450012915104e-06,
+        -1.207560164146357e-07,
+        -5.439249887914635e-07,
+        -3.609936708465321e-06,
+        -2.73756494360225e-06
+      ],
+      [
+        -3.947887877771594e-08,
+        -4.523179481498007e-09,
+        1.6704780737915968e-07,
+        1.8235822005321696e-07,
+        2.6721999739676577e-07,
+        6.548129799183921e-07,
+        2.0678301581509304e-07,
+        -7.878829752526292e-07,
+        -1.4437854180299116e-06,
+        -2.1629322004357735e-06
+      ],
+      [
+        -1.8279446381832772e-08,
+        6.817589020050564e-07,
+        5.142792196586917e-07,
+        1.0376584428817993e-06,
+        2.2288087891024217e-06,
+        1.4889156554930257e-06,
+        1.3898737390162518e-06,
+        2.19711712087963e-06,
+        1.0534318040798001e-06,
+        -7.708737845715121e-07
+      ],
+      [
+        -2.3260942888440994e-08,
+        -2.1783741420428845e-08,
+        3.9025148344395064e-07,
+        -1.0929229525502624e-07,
+        1.6710286967842557e-07,
+        8.583577553024694e-07,
+        2.91282218390269e-06,
+        1.5198759426061247e-06,
+        3.47723484853059e-06,
+        5.72737327569349e-06
+      ],
+      [
+        -4.994258460287839e-09,
+        2.404952052809418e-07,
+        -1.9982051868300095e-08,
+        1.0961253630209789e-06,
+        1.2307865961829564e-06,
+        -1.5978693821328951e-06,
+        -5.966573255065796e-07,
+        -1.6595628859328995e-06,
+        -4.561236751372736e-08,
+        1.2210905814366718e-06
+      ],
+      [
+        -1.1465691537447302e-07,
+        -3.1342123745416064e-07,
+        -4.4730973801510255e-07,
+        -1.6138968051771502e-06,
+        -1.8946066507845323e-06,
+        -1.6214882742572196e-06,
+        -1.6436739431888808e-06,
+        -1.3469392288747156e-06,
+        -9.556731201161792e-07,
+        -1.3023093835697373e-06
+      ],
+      [
+        4.3686143732621673e-08,
+        -2.849473412408166e-07,
+        -6.850010060906139e-08,
+        -3.054704420698844e-07,
+        3.099142443973017e-06,
+        2.2586566688959004e-06,
+        -1.11146148125962e-06,
+        -2.4185407645297175e-07,
+        4.065479925879762e-07,
+        -7.501731947997685e-07
+      ],
+      [
+        -5.487024949579007e-08,
+        -1.9133965852538436e-07,
+        -1.841743051663351e-07,
+        9.611489571165841e-08,
+        1.5023344234558482e-07,
+        6.144693680809956e-07,
+        2.5423520059336255e-07,
+        6.294949606687936e-07,
+        1.4684637534118894e-06,
+        1.0997743323117383e-06
+      ],
+      [
+        2.16038371870982e-08,
+        -2.1494063422150247e-07,
+        7.392789260387331e-07,
+        1.7427508716975592e-06,
+        1.4732203693038083e-07,
+        -2.1753109267107638e-06,
+        -1.0576633901662645e-06,
+        -1.1249733344238223e-06,
+        7.308022470224105e-08,
+        -8.768266383532152e-07
+      ],
+      [
+        -1.1944841091246799e-08,
+        5.529804538248723e-07,
+        1.0010626677182586e-06,
+        2.103551213359247e-06,
+        1.1494777990536051e-06,
+        1.500257684007574e-06,
+        5.462262874579587e-07,
+        1.5334695330985672e-06,
+        5.587662430962506e-07,
+        2.944387693013366e-06
+      ],
+      [
+        7.911359490603287e-09,
+        1.691834104340434e-06,
+        1.4664551851690534e-06,
+        1.5667737622721389e-06,
+        -7.756386426798235e-07,
+        -1.4227686163939004e-06,
+        -1.3499347207220993e-06,
+        -2.1079093904112156e-06,
+        1.491032928529881e-06,
+        -3.1060802032789304e-07
+      ],
+      [
+        1.4325272707358287e-07,
+        -2.834323775867221e-07,
+        2.6475806041967476e-07,
+        -2.9624115980530194e-07,
+        5.839121258641801e-07,
+        9.180339570160215e-07,
+        -4.119648764713096e-07,
+        1.0740172537930632e-06,
+        3.2540453791001105e-07,
+        -1.2373696264427532e-06
+      ],
+      [
+        -1.8259994760390888e-08,
+        7.79921371980525e-07,
+        9.062683759333952e-07,
+        1.7912269893978671e-06,
+        1.992473939203003e-06,
+        3.883214455400319e-06,
+        1.4505537911316464e-06,
+        1.8300976456044354e-06,
+        -1.0311312362506724e-06,
+        6.961294772944259e-07
+      ],
+      [
+        -1.1262619225633827e-08,
+        -8.776076388243849e-08,
+        8.13643348106606e-08,
+        5.748575924877188e-08,
+        -2.256043509188937e-07,
+        -2.59207161871091e-07,
+        -2.2916401601552636e-07,
+        -1.9607432641009375e-08,
+        -6.610019367547734e-08,
+        2.2224167274074615e-07
+      ],
+      [
+        -1.9553628895822937e-07,
+        -3.87139751106693e-07,
+        1.0012919861392129e-07,
+        -1.8000289662009926e-06,
+        -4.2881242502509294e-06,
+        -4.783659248869005e-06,
+        -7.6264081079066076e-06,
+        4.1217739543638905e-07,
+        4.661467253243773e-06,
+        -2.631495727956706e-06
+      ],
+      [
+        1.8896321339216918e-08,
+        3.0841520640782607e-07,
+        4.778615339713411e-07,
+        1.6065554676211845e-06,
+        1.4181156937879857e-06,
+        3.7435544406852547e-06,
+        2.1384428127531106e-06,
+        2.6900149224594745e-06,
+        2.736737744011984e-06,
+        5.330243196915461e-06
+      ],
+      [
+        3.174415133943893e-07,
+        5.616477315710084e-07,
+        6.053513443550969e-07,
+        5.788602750076634e-07,
+        1.130105813303961e-06,
+        1.4069324198349208e-06,
+        1.105367613021518e-06,
+        -4.637091234624711e-07,
+        -3.924579155657246e-07,
+        1.596986280905651e-07
+      ],
+      [
+        9.081626578011257e-08,
+        1.1673352074509501e-06,
+        2.215585194629398e-06,
+        1.3784126234296693e-06,
+        3.2470530748971636e-07,
+        -1.8597072278805875e-06,
+        -3.9067039114013e-06,
+        -9.23510220248964e-07,
+        7.578606041926102e-07,
+        1.5255354053118081e-06
       ]
     ],
     "intercept": [
-      -2.681422882203432e-08,
-      3.909495180951032e-07,
-      9.013832516553763e-07,
-      -1.074550768248078e-06,
-      -8.835616427452455e-07,
-      -2.048495167149685e-06,
-      5.248002568987061e-07,
-      -2.5904925302175912e-05,
-      -3.831018871763936e-06,
-      -9.952390321809659e-06
+      -6.260446042897503e-07,
+      -1.8218205230013168e-06,
+      -1.6965206377579947e-06,
+      1.0970560425344744e-06,
+      2.295873530972234e-06,
+      -1.1321205108399397e-06,
+      2.4758653285929983e-06,
+      6.7144113421547295e-06,
+      1.231709615809393e-05,
+      1.755232670142263e-05
     ],
-    "n_train": 18847
+    "n_train": 47682
   },
   "missing_value_policy": "non-finite feature -> row not tradeable (no prediction)"
 }

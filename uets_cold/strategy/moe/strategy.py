@@ -21,6 +21,7 @@ from .ops.export import (
     export_latent,
     export_manifest,
     export_regime_bundle,
+    mark_model_ready,
     models_dir_from_cfg,
     verify_regime_contract,
 )
@@ -160,6 +161,8 @@ def run_tb(df: pd.DataFrame, gp_stage: RustGPStage, cfg: dict) -> tuple[pd.DataF
         exported.append(latent)
         rows.append(row)
 
+    if exported:
+        mark_model_ready(models_dir, exported)
     manifest = export_manifest(models_dir, exported, {"horizons": gp_stage.horizons, "tb": params}) if exported else None
     return pd.DataFrame(rows), manifest
 

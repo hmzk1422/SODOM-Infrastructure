@@ -391,14 +391,33 @@ def verify_regime_contract(detector, df, regimes) -> None:
             f"regimes rows ({len(regimes)}) != input rows ({len(df)}); "
             "the regime bundle would misalign with the feature index"
         )
+    prototypes = np.asarray(list(segmenter.prototypes.values()), dtype=float)
+    if len(prototypes) > 1:
+        if not np.isfinite(prototypes).all():
+            raise RuntimeError("regime prototypes contain non-finite values; refusing to export")
+        spread = max(
+            float(np.sqrt(np.mean((prototypes[i] - prototypes[j]) ** 2)))
+            for i in range(len(prototypes)) for j in range(i + 1, len(prototypes))
+        )
+        if spread < 1e-6:
+            raise RuntimeError(
+                "regime prototypes are numerically identical "
+                f"(max pairwise RMS {spread:.1e} over {len(prototypes)} states): the encoder "
+                "collapsed, so every regime is the same point. Refusing to export a "
+                "degenerate regime bundle -- check encoder codebook usage / feature coverage."
+            )
 
 
 # --------------------------------------------------------------------------- #
 # regime/ bundle writer: encoder.onnx + regime_metadata.json
 # --------------------------------------------------------------------------- #
-# Native LayerNorm lands at opset 17; torch's exporter may emit a higher opset
-# (we record the ACTUAL opset it produced, see export_regime_bundle).
-ENCODER_ONNX_OPSET = 17
+# Ask for the opset torch's exporter actually emits.  Requesting a LOWER opset
+# (17) makes torch fall back to onnxscript's version converter, which aborts on
+# this graph ("No initializer or constant input to node found" for axes) and
+# dumps a traceback even though the export then proceeds at 18.  onnxruntime
+# >= 1.14 (we require 1.28) runs opset 18 natively.  The actual opset written
+# is still recorded in regime_metadata.json (see export_regime_bundle).
+ENCODER_ONNX_OPSET = 18
 # Collision-proof graph output name: torch's exporter re-uses the auto-name
 # "embedding" for an internal activation, which then collides with the declared
 # graph output and yields an invalid (non-SSA) model. A distinct name avoids it.
@@ -452,10 +471,14 @@ def export_regime_bundle(models_dir: Path, detector, parity_x: np.ndarray | None
     out_dir = models_dir / REGIME_DIR
     out_dir.mkdir(parents=True, exist_ok=True)
     onnx_path = out_dir / REGIME_MODEL_FILE
+    # eval() the WRAPPER too: the exporter checks the outer module's training
+    # flag, so _Encode(net) alone would emit "Exporting a model while it is in
+    # training mode" and could freeze training-only behaviour into the graph.
     net.eval()
+    wrapper = _Encode(net).eval()
     with torch.no_grad():
         torch.onnx.export(
-            _Encode(net), (torch.zeros(1, window, n_features),), str(onnx_path),
+            wrapper, (torch.zeros(1, window, n_features),), str(onnx_path),
             input_names=["window"], output_names=[ENCODER_OUTPUT_NAME],
             dynamic_axes={"window": {0: "batch"}, ENCODER_OUTPUT_NAME: {0: "batch"}},
             opset_version=ENCODER_ONNX_OPSET, do_constant_folding=True,
@@ -573,6 +596,31 @@ def export_latent(
     }
     write_json(out / METADATA_FILE, meta)
     return out
+
+
+def mark_model_ready(models_dir: Path, latent_ids: list[str]) -> Path:
+    """Register latents whose TB experts were exported so the trade gate can pass.
+
+    ``ood.require_model_for_trade`` rejects every state unless it appears in
+    ``model_ready_states``.  A latent that just received an exported ``tb_regressor.onnx``
+    is exactly a state that has a model, so the gate must learn about it -- otherwise the
+    bundle is written but no trade is ever allowed.  Run this BEFORE ``export_manifest``
+    so the manifest hashes the updated metadata.
+    """
+    path = models_dir / REGIME_DIR / REGIME_METADATA_FILE
+    if not path.exists():
+        raise FileNotFoundError(f"{path} missing: run_ood must export the regime bundle first")
+    meta = json.loads(path.read_text(encoding="utf-8"))
+    ready = sorted({str(latent) for latent in latent_ids})
+    trade_gates = meta.setdefault("trade_gates", {})
+    trade_gates["model_ready_states"] = ready
+    segmenter_config = (meta.get("segmenter") or {}).get("config")
+    if isinstance(segmenter_config, dict):
+        segmenter_config["model_ready_states"] = ready
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(json.dumps(meta, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    temporary.replace(path)
+    return path
 
 
 def export_manifest(models_dir: Path, latent_ids: list[str], cfg_summary: dict | None = None) -> Path:

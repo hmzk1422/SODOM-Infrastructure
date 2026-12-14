@@ -15,7 +15,7 @@ cargo run --bin dev_test -- strategies [name]     : strategy name (optional)
 cargo run --bin dev_test -- strategy <name> <symbol>     : strategy name, symbol (ofmr btc, ofmr eth, ...)
 cargo run --release --bin dev_test -- run [<strategy>@<asset> ...] : launch the TUI and isolated workers
 cargo run --bin dev_test -- playback          : run offline research playback (reports only)
-cargo run --bin dev_test -- playback --folds <symbol> ... : OFMR purged walk-forward folds over merged Parquet (playback data source)
+cargo run --bin dev_test -- playback ofmr@pwf --symbol BTCUSDT --matched-root uets_db/matched --catalog build/walkforward_models/catalog.json
 cargo run --bin dev_test -- replay <symbol> <strategy>@<asset> ... : replay a recording into strategy sockets (mode: playback)
 cargo run --release --bin dev_test -- run <strategy>@pwf|rpwf|mc|cpcv ... : run offline research jobs
 cargo run --bin dev_test -- user-stream     : none (needs API key)

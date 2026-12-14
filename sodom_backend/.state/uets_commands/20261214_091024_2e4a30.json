@@ -1,0 +1,20 @@
+{
+  "id": "20261214_091024_2e4a30",
+  "identity": "ofmr@playback",
+  "strategy": "ofmr",
+  "selector": "playback",
+  "mode": "playback",
+  "argv": [
+    "C:\\Users\\Himaska\\Documents\\Projects\\Business_Projects\\intraday-momentum-composite\\uets_hot\\target\\release\\dev_test.exe",
+    "run",
+    "ofmr@playback"
+  ],
+  "execution_config": "C:\\Users\\Himaska\\Documents\\Projects\\Business_Projects\\intraday-momentum-composite\\sodom_backend\\.state\\uets_commands\\execution_playback.yaml",
+  "replay_path": null,
+  "log_path": "C:\\Users\\Himaska\\Documents\\Projects\\Business_Projects\\intraday-momentum-composite\\sodom_backend\\.state\\uets_commands\\20261214_091024_2e4a30.log",
+  "pid": 50896,
+  "status": "failed",
+  "started_at": "2026-12-14T09:10:24.799875+00:00",
+  "finished_at": "2026-12-14T09:10:24.833951+00:00",
+  "exit_code": 1
+}

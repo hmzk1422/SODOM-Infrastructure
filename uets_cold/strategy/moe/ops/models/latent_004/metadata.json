@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "created_utc": "2026-10-17T06:20:23Z",
+  "created_utc": "2026-12-13T19:59:26Z",
   "latent_id": "latent_004",
   "model_file": "tb_regressor.onnx",
   "gp_features_file": "gp_features.json",
@@ -175,14 +175,14 @@
     "levels_long": "tp = p * (1 + tp_width); sl = p * (1 - sl_width); stop wins ties; timeout after horizon_bars",
     "source": "models.py loss_function / tp_function defaults"
   },
-  "n_fit_rows": 12056,
+  "n_fit_rows": 50779,
   "onnx_parity": {
     "checked": true,
-    "rows": 2010,
-    "max_rel_err": 8.228685356994043e-07
+    "rows": 2032,
+    "max_rel_err": 7.706611898452416e-05
   },
   "sha256": {
-    "gp_features.json": "1d138cd9d9cda32a8f55659dacd3b4686fa598d0e162ee30f33a625421763d8c",
-    "tb_regressor.onnx": "76cc6a5b3af8c8b8570cf331e0300e829b5812f0855d36d3ba5369c3244f93f1"
+    "gp_features.json": "90ae0e69d3c4bd95a7312b624f26ad9a97a8832ec0927132044ee8efec0b3104",
+    "tb_regressor.onnx": "60f6ba9aa571605d0e1ee27856327567126819a894bed9e85f78375d89a9f499"
   }
 }

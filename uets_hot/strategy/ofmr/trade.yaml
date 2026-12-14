@@ -1,7 +1,7 @@
 # Strategy bundle marker: OFMR; feature entry: feature.rs; decision entry: strategy.rs.
 # Use the migrated UETS strategy values below. The research preset remains
 # available in uets_cold/strategy/ofmr/trade.yaml for research runs.
-preset: false
+preset: true
 model:
   path: uets_hot/models/ofmr/trader.txt
   threshold: 0.25
@@ -30,7 +30,10 @@ trade:
   label_horizon_seconds: 6000
   embargo_seconds: 6000
   lockout_seconds: 10.0
+  max_concurrent_positions: 1 # 0 = unbounded
   max_trades_per_hour: 300
+  risk_pct_per_trade: 0.002
+  max_leverage: 100.0
   rsi_filter_threshold: 30.0
   min_barrier_pct: 0.00015
   max_barrier_pct: 0.05

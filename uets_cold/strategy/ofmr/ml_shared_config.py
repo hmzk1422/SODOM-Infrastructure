@@ -42,7 +42,7 @@ SESSION_ORDER = [b[0] for b in SESSION_BOUNDS]
 # and REPLAY_FEED paths are untouched.
 USE_MATCHED_DB = os.environ.get("OFMR_USE_MATCHED_DB", "1").strip().lower() not in (
     "0", "false", "no", "off", "")
-MATCHED_TAG = None            # e.g. "2025-06-30" to ingest one day; None = all
+MATCHED_TAG = None  # None loads all merged files; set "YYYY-MM-DD" to limit to one day
 MATCHED_SESSION_ID = 0
 # NOTE: MATCHED_SYMBOL is defined after the strategy config import block
 # below — TICKER only exists from that point on.
@@ -70,7 +70,7 @@ from uets_cold.strategy.ofmr.config import (
     RSI_14_WINDOW, RSI_2_WINDOW, SMA_14_WINDOW, DEEPLOB_Z_WINDOW, RSI_Z_WINDOW,
     MA_SLOPE_WINDOW, PRICE_ROC_WINDOW_3, LABEL_LOSS, LABEL_WIN, FEATURE_COLUMNS,
     FEE_BPS, ENABLE_SLIPPAGE, MIN_BARRIER_PCT, MAX_BARRIER_PCT, EPS,
-    HYSTERESIS_BUFFER, LOCKOUT_SECONDS, MODEL_PATH,
+    HYSTERESIS_BUFFER, LOCKOUT_SECONDS, MAX_CONCURRENT_POSITIONS, MODEL_PATH,
     REPLAY_FEED,
 )
 

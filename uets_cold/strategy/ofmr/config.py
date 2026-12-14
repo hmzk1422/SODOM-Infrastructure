@@ -43,7 +43,10 @@ def _selected_settings(uets_hot_settings, research_settings):
         "barrier_multiplier": trade.get("barrier_multiplier"),
         "rr_ratio": trade.get("rr_ratio"),
         "lockout_seconds": trade.get("lockout_seconds"),
+        "max_concurrent_positions": trade.get("max_concurrent_positions"),
         "max_position_usd": trade.get("max_position_usd"),
+        "risk_pct_per_trade": trade.get("risk_pct_per_trade"),
+        "max_leverage": trade.get("max_leverage"),
         "min_order_size": trade.get("min_order_size"),
         "max_trades_per_hour": trade.get("max_trades_per_hour"),
         "rsi_filter_threshold": trade.get("rsi_filter_threshold"),
@@ -180,6 +183,7 @@ FEE_BPS = _get("fee_bps", 0)
 # --- Signal Debounce & Re-entry Lockout (matches research walk-forward) ---
 HYSTERESIS_BUFFER = _get("hysteresis_buffer", 0)
 LOCKOUT_SECONDS = _get("lockout_seconds", 1000)
+MAX_CONCURRENT_POSITIONS = _get("max_concurrent_positions", 1)
 
 # --- Slippage simulation ---
 ENABLE_SLIPPAGE = _get("enable_slippage", False)

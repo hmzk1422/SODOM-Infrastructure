@@ -15,13 +15,15 @@ import {
   type BookRangeResponse,
   type BookResponse,
   type CandleResponse,
-  type Dataset,
+  type DatabaseInfo,
   type FootprintResponse,
+  type LiveTrade,
   type SourceOption,
   type SourcesResponse,
+  type StoreSession,
 } from "./api";
 
-export type View = "chart" | "strategy" | "research" | "data" | "center";
+export type View = "chart" | "strategy" | "research" | "data" | "center" | "uets";
 
 /** Timeframes the UI offers. Footprint/L2 sources are not limited to these. */
 export const TIMEFRAMES: { label: string; seconds: number }[] = [
@@ -73,7 +75,7 @@ interface Store {
   setView: (view: View) => void;
 
   sources: SourcesResponse | null;
-  datasets: Dataset[];
+  databases: DatabaseInfo[];
   sourceId: string | null;
   source: SourceOption | null;
   selectSource: (id: string) => void;
@@ -89,10 +91,17 @@ interface Store {
   footprintReason: string | null;
   bookRange: BookRangeResponse | null;
 
+  /** Decoded session for a store source (trades + brackets). */
+  session: StoreSession | null;
+  trades: LiveTrade[];
+  /** Market database the candles of a session source came from. */
+  sessionMarket: string | null;
+
   loading: boolean;
   error: string | null;
   notice: string | null;
   reload: () => void;
+  refreshSources: () => Promise<void>;
 
   selectedTs: number | null;
   setSelectedTs: (ts: number | null) => void;
@@ -115,10 +124,27 @@ interface Store {
 
 const StoreContext = createContext<Store | null>(null);
 
+/** First market database whose coverage contains `day` for `symbol`. */
+export function marketDatabaseFor(
+  sources: SourcesResponse | null,
+  symbol: string,
+  day: string,
+): string | null {
+  const candidates = (sources?.market ?? []).filter(
+    (option) =>
+      (option.symbol ?? "").toUpperCase() === symbol.toUpperCase() &&
+      option.coverage &&
+      day >= option.coverage.start &&
+      day <= option.coverage.end &&
+      option.databases?.length,
+  );
+  return candidates[0]?.databases?.[0] ?? null;
+}
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [view, setView] = useState<View>("chart");
   const [sources, setSources] = useState<SourcesResponse | null>(null);
-  const [datasets, setDatasets] = useState<Dataset[]>([]);
+  const [databases, setDatabases] = useState<DatabaseInfo[]>([]);
   const [sourceId, setSourceId] = useState<string | null>(null);
   const [interval, setInterval] = useState<number>(DEFAULT_LAYOUT.interval);
   const [range, setRange] = useState<{ start: number; end: number } | null>(null);
@@ -126,6 +152,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [footprint, setFootprint] = useState<FootprintResponse | null>(null);
   const [footprintReason, setFootprintReason] = useState<string | null>(null);
   const [bookRange, setBookRange] = useState<BookRangeResponse | null>(null);
+  const [session, setSession] = useState<StoreSession | null>(null);
+  const [sessionMarket, setSessionMarket] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -136,11 +164,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [layout, setLayoutState] = useState<LayoutState>(readLayout);
 
   const requestSeq = useRef(0);
+  const datasetRef = useRef<string | undefined>(undefined);
 
-  const source = useMemo(
-    () => sources?.market.find((s) => s.id === sourceId) ?? null,
-    [sources, sourceId],
-  );
+  const source = useMemo(() => {
+    if (!sources || !sourceId) return null;
+    return (
+      sources.market.find((s) => s.id === sourceId) ??
+      sources.sessions.find((s) => s.id === sourceId) ??
+      null
+    );
+  }, [sources, sourceId]);
+
   const symbol = source?.symbol ?? "BTCUSDT";
 
   const setLayout = useCallback((patch: Partial<LayoutState>) => {
@@ -155,19 +189,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const loadSources = useCallback(async () => {
+    const [sourceList, databaseList] = await Promise.all([api.sources(), api.databases()]);
+    setSources(sourceList);
+    setDatabases(databaseList.databases);
+    return sourceList;
+  }, []);
+
+  const refreshSources = useCallback(async () => {
+    try {
+      const list = await loadSources();
+      setSourceId((current) => current ?? list.default);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }, [loadSources]);
+
   /* ------------------------------------------------------------- bootstrap */
 
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
-        const [sourceList, datasetList] = await Promise.all([api.sources(), api.datasets()]);
+        const list = await loadSources();
         if (!alive) return;
-        setSources(sourceList);
-        setDatasets(datasetList.datasets);
-        const preferred =
-          sourceList.default ?? sourceList.market.find((m) => m.symbol === "BTCUSDT")?.id ?? null;
-        setSourceId(preferred);
+        setSourceId(list.default);
       } catch (err) {
         if (alive) setError(err instanceof Error ? err.message : String(err));
       }
@@ -175,7 +221,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [loadSources]);
 
   /* ---------------------------------------------------------- window setup */
 
@@ -190,8 +236,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const load = useCallback(
-    async (window: { start: number; end: number }, secs: number) => {
+    async (window: { start: number; end: number }, secs: number, datasetId?: string) => {
       const seq = ++requestSeq.current;
+      datasetRef.current = datasetId;
       setLoading(true);
       setError(null);
       setNotice(null);
@@ -199,7 +246,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const startIso = new Date(window.start).toISOString();
       const endIso = new Date(window.end).toISOString();
       try {
-        const candleData = await api.candles({ symbol, start: startIso, end: endIso, interval: secs });
+        const candleData = await api.candles({
+          symbol,
+          start: startIso,
+          end: endIso,
+          interval: secs,
+          dataset_id: datasetId,
+        });
         if (seq !== requestSeq.current) return;
         setCandles(candleData);
         setHoveredBar(null);
@@ -274,15 +327,62 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [symbol, source],
   );
 
-  // Reset the window whenever the source or timeframe changes.
+  /* --------------------------------------------------------------- session */
+
   useEffect(() => {
-    if (!source) return;
+    if (!source || source.type !== "session" || !sources) {
+      setSession(null);
+      setSessionMarket(null);
+      return;
+    }
+    let alive = true;
+    (async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const store = source.store ?? "";
+        const day = source.day ?? "";
+        const detail = await api.storeSession({
+          store,
+          day,
+          max_trades: 20000,
+          max_portfolios: 4000,
+        });
+        if (!alive) return;
+        setSession(detail);
+        const market = marketDatabaseFor(sources, detail.symbol, day);
+        setSessionMarket(market);
+        if (detail.start_ms && detail.end_ms) {
+          const pad = Math.max(60 * 60 * 1000, Math.round((detail.end_ms - detail.start_ms) * 0.15));
+          await load(
+            { start: detail.start_ms - pad, end: detail.end_ms + pad },
+            interval,
+            market ?? undefined,
+          );
+        } else {
+          setNotice(`Session ${day} has no trades or portfolio snapshots to place on the chart.`);
+        }
+      } catch (err) {
+        if (alive) setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        if (alive) setLoading(false);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [source, sources, interval, load]);
+
+  /* ---------------------------------------------------------- market source */
+
+  useEffect(() => {
+    if (!source || source.type === "session") return;
     const window = defaultWindow(interval);
-    if (window) void load(window, interval);
+    if (window) void load(window, interval, source.databases?.[0]);
   }, [source, interval, defaultWindow, load]);
 
   const reload = useCallback(() => {
-    if (range) void load(range, interval);
+    if (range) void load(range, interval, datasetRef.current);
   }, [range, interval, load]);
 
   const shiftWindow = useCallback(
@@ -290,7 +390,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!range) return;
       const span = range.end - range.start;
       const delta = Math.round(span * fraction);
-      void load({ start: range.start + delta, end: range.end + delta }, interval);
+      void load({ start: range.start + delta, end: range.end + delta }, interval, datasetRef.current);
     },
     [range, interval, load],
   );
@@ -299,7 +399,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     (ms: number) => {
       const window = defaultWindow(interval);
       const span = window ? window.end - window.start : interval * BUFFER_BARS * 1000;
-      void load({ start: Math.round(ms - span / 2), end: Math.round(ms + span / 2) }, interval);
+      void load(
+        { start: Math.round(ms - span / 2), end: Math.round(ms + span / 2) },
+        interval,
+        datasetRef.current,
+      );
     },
     [defaultWindow, interval, load],
   );
@@ -334,7 +438,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     view,
     setView,
     sources,
-    datasets,
+    databases,
     sourceId,
     source,
     selectSource: setSourceId,
@@ -346,10 +450,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     footprint,
     footprintReason,
     bookRange,
+    session,
+    trades: session?.trades ?? [],
+    sessionMarket,
     loading,
     error,
     notice,
     reload,
+    refreshSources,
     selectedTs,
     setSelectedTs,
     hoveredBar,

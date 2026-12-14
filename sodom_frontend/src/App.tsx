@@ -6,6 +6,7 @@ import { ChartWorkspace } from "./views/ChartWorkspace";
 import { DataView } from "./views/DataView";
 import { ResearchView } from "./views/ResearchView";
 import { StrategyView } from "./views/StrategyView";
+import { UetsView } from "./views/UetsView";
 
 export default function App() {
   const { view } = useStore();
@@ -22,6 +23,7 @@ export default function App() {
         {view === "strategy" ? <StrategyView /> : null}
         {view === "research" ? <ResearchView /> : null}
         {view === "center" ? <CenterView /> : null}
+        {view === "uets" ? <UetsView /> : null}
       </main>
       <StatusBar />
     </div>

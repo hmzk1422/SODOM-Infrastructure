@@ -97,13 +97,48 @@ def enforce_correlation_screen(
     terminals: pd.DataFrame,
     threshold: float = 0.5,
     verify_rows: int | None = None,
+    min_valid: float = 0.0,
 ) -> GPFeatureSet:
-    """Apply exact Rust Pearson and Spearman screens over all rows by default."""
+    """Apply the all-rows finite-coverage screen, then exact Rust correlation screens.
+
+    ``min_valid`` is the minimum fraction of ALL rows on which a selected formula must
+    be finite.  The Rust search scores validity only on its (leading, subsampled)
+    search window, so a formula can look healthy there and still be undefined for most
+    of the evaluation period -- e.g. a ratio whose denominator is zero whenever a
+    sparse flow feature is flat.  Such formulas are dropped here instead of being
+    written into the library, where they used to poison every downstream row.
+    """
     if not 0.0 < threshold <= 1.0:
         raise ValueError("correlation_threshold must be in (0, 1]")
+    if not 0.0 <= min_valid <= 1.0:
+        raise ValueError("min_valid must be in [0, 1]")
     features = feature_set.transform(terminals)
     values = np.ascontiguousarray(features.to_numpy(dtype=np.float64))
-    if values.shape[1] <= 1:
+    if not len(values):
+        raise ValueError("GP feature frame is empty; cannot screen features")
+
+    finite_fraction = np.isfinite(values).mean(axis=0)
+    kept = np.flatnonzero(finite_fraction >= min_valid)
+    if not len(kept):
+        worst = float(finite_fraction.max()) if len(finite_fraction) else 0.0
+        raise ValueError(
+            f"every GP feature is finite on < {min_valid:.0%} of rows "
+            f"(best = {worst:.1%}); relax gp.min_valid or the formula constraints"
+        )
+    values = values[:, kept]
+    if values.shape[1] == 1:
+        selected_indices = {int(kept[0])}
+        feature_set.library.setdefault("stats", {})["validity_screen"] = {
+            "min_valid": min_valid,
+            "rows": int(values.shape[0]),
+            "input_features": int(len(finite_fraction)),
+            "selected_features": 1,
+        }
+        feature_set.library["features"] = [
+            item for i, item in enumerate(feature_set.library["features"])
+            if i in selected_indices
+        ]
+        feature_set._json = json.dumps(feature_set.library, separators=(",", ":"), allow_nan=False)
         return feature_set
 
     sample_rows = values.shape[0] if verify_rows is None else min(verify_rows, values.shape[0])
@@ -122,13 +157,21 @@ def enforce_correlation_screen(
     spearman_local = keep_indices(pearson_values, "spearman")
     if not spearman_local:
         raise ValueError("Rust Spearman correlation screen rejected every GP feature")
-    selected_indices = {pearson_indices[i] for i in spearman_local}
+    selected_local = {pearson_indices[i] for i in spearman_local}
+    selected_indices = {int(kept[i]) for i in selected_local}
 
     feature_set.library["features"] = [
         item for i, item in enumerate(feature_set.library["features"])
         if i in selected_indices
     ]
-    feature_set.library.setdefault("stats", {})["correlation_screen"] = {
+    stats = feature_set.library.setdefault("stats", {})
+    stats["validity_screen"] = {
+        "min_valid": min_valid,
+        "rows": int(features.shape[0]),
+        "input_features": int(len(finite_fraction)),
+        "selected_features": int(len(kept)),
+    }
+    stats["correlation_screen"] = {
         "threshold": threshold,
         "verification_rows": sample_rows,
         "verification_scope": "all_rows" if sample_rows == values.shape[0] else "sampled_rows",

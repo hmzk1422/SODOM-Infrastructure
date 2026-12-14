@@ -27,6 +27,7 @@ from config import (  # noqa: E402
     CONFIDENCE_THRESHOLD,
     FEE_BPS,
     LOCKOUT_SECONDS,
+    MAX_CONCURRENT_POSITIONS,
     MAX_POSITION_USD,
     MAX_TRADES_PER_HOUR,
     MIN_ORDER_SIZE,
@@ -81,6 +82,17 @@ class Trade:
 
 
 @dataclass
+class _OpenTrade:
+    trade_id: int
+    entry_time: str
+    entry_ms: float
+    entry_price: float
+    stop_fraction: float
+    stop_price: float
+    target_price: float
+
+
+@dataclass
 class OfmrStrategy:
     model_path: str = DEFAULT_MODEL_PATH
     threshold: float = CONFIDENCE_THRESHOLD
@@ -88,6 +100,7 @@ class OfmrStrategy:
     barrier_multiplier: float = BARRIER_MULTIPLIER
     rr_ratio: float = RR_RATIO
     lockout_seconds: float = LOCKOUT_SECONDS
+    max_concurrent_positions: int = MAX_CONCURRENT_POSITIONS
     max_position_usd: float = MAX_POSITION_USD
     min_order_size: float = MIN_ORDER_SIZE
     max_trades_per_hour: int = MAX_TRADES_PER_HOUR
@@ -95,14 +108,17 @@ class OfmrStrategy:
 
     _booster: Optional[object] = field(default=None, init=False, repr=False)
     _position: Position = field(default=Position.FLAT, init=False)
-    _entry_price: float = 0.0
-    _entry_time: Optional[str] = field(default=None, init=False, repr=False)
+    _open_trades: list[_OpenTrade] = field(default_factory=list, init=False, repr=False)
+    _cooldown_until_ms: list[float] = field(default_factory=list, init=False, repr=False)
+    _next_trade_id: int = field(default=1, init=False, repr=False)
     _last_exit_time: float = 0.0
     _trades_this_hour: int = 0
     _current_hour: Optional[int] = field(default=None, init=False, repr=False)
     _trade_log: list[Trade] = field(default_factory=list, init=False, repr=False)
 
     def __post_init__(self) -> None:
+        if self.max_concurrent_positions < 0:
+            raise ValueError("max_concurrent_positions must be >= 0; use 0 for unbounded")
         self._load_model()
 
     def _load_model(self) -> None:
@@ -170,6 +186,9 @@ class OfmrStrategy:
             self._current_hour = now_hour
         elif self._current_hour is None:
             self._current_hour = now_hour
+        self._cooldown_until_ms = [
+            expiry for expiry in self._cooldown_until_ms if timestamp_ms < expiry
+        ]
 
         info = {
             "probability": proba,
@@ -178,91 +197,99 @@ class OfmrStrategy:
             "price": price,
         }
 
-        if self._position == Position.FLAT:
-            if timestamp_ms - self._last_exit_time < self.lockout_seconds * 1000.0:
-                info["reason"] = "lockout"
-                return TradeDecision.HOLD, info
-            if self._trades_this_hour >= self.max_trades_per_hour:
-                info["reason"] = "max_trades_per_hour"
-                return TradeDecision.HOLD, info
-            if self.trade_direction == "long" and proba >= self.threshold:
-                stop_frac, target_frac = self._barrier_fractions(bar_vol_std)
-                self._position = Position.LONG
-                self._entry_price = price
-                self._entry_time = str(timestamp_ms)
-                self._trades_this_hour += 1
-                info.update({
-                    "decision": TradeDecision.ENTER_LONG.value,
-                    "stop_frac": stop_frac,
-                    "target_frac": target_frac,
-                    "stop_price": price * (1.0 - stop_frac),
-                    "target_price": price * (1.0 + target_frac),
-                })
-                return TradeDecision.ENTER_LONG, info
-            info["reason"] = "below_threshold"
-            return TradeDecision.HOLD, info
-
-        stop_frac, target_frac = self._barrier_fractions(bar_vol_std)
-        stop_price = self._entry_price * (1.0 - stop_frac)
-        target_price = self._entry_price * (1.0 + target_frac)
-        hit_stop = price <= stop_price
-        hit_target = price >= target_price
-        if hit_stop or hit_target:
-            ret_r = (price - self._entry_price) / self._entry_price / stop_frac if stop_frac > 0 else 0.0
-            trade = Trade(
-                entry_time=self._entry_time,
-                entry_price=self._entry_price,
+        closed = []
+        remaining = []
+        for open_trade in self._open_trades:
+            hit_stop = price <= open_trade.stop_price
+            hit_target = price >= open_trade.target_price
+            timed_out = timestamp_ms - open_trade.entry_ms > self.timeframe_barrier_secs * 1000.0
+            if not (hit_stop or hit_target or timed_out):
+                remaining.append(open_trade)
+                continue
+            return_r = (
+                (price - open_trade.entry_price) / open_trade.entry_price / open_trade.stop_fraction
+                if open_trade.stop_fraction > 0 else 0.0
+            )
+            self._trade_log.append(Trade(
+                entry_time=open_trade.entry_time,
+                entry_price=open_trade.entry_price,
                 exit_time=str(timestamp_ms),
                 exit_price=price,
-                return_r=ret_r,
+                return_r=return_r,
                 side="long",
-            )
-            self._trade_log.append(trade)
-            self._position = Position.FLAT
-            self._last_exit_time = timestamp_ms
-            self._entry_price = 0.0
-            self._entry_time = None
-            info.update({
-                "decision": TradeDecision.EXIT.value,
-                "return_r": ret_r,
+            ))
+            closed.append({
+                "trade_id": open_trade.trade_id,
+                "return_r": return_r,
                 "hit_stop": hit_stop,
                 "hit_target": hit_target,
-                "stop_price": stop_price,
-                "target_price": target_price,
+                "reason": "timeout" if timed_out and not (hit_stop or hit_target) else "barrier",
             })
+        if closed:
+            self._open_trades = remaining
+            self._position = Position.LONG if remaining else Position.FLAT
+            self._last_exit_time = timestamp_ms
+            if self.max_concurrent_positions > 0:
+                cooldown_ms = max(self.lockout_seconds, 0.0) * 1000.0
+                self._cooldown_until_ms.extend(
+                    [timestamp_ms + 1000.0 + cooldown_ms] * len(closed)
+                )
+            info.update({
+                "decision": TradeDecision.EXIT.value,
+                "position": self._position.value,
+                "closed_trades": closed,
+                "open_positions": len(remaining),
+            })
+            if len(closed) == 1:
+                info.update(closed[0])
             return TradeDecision.EXIT, info
 
-        if self._entry_time is not None:
-            entry_ms = float(self._entry_time)
-            if timestamp_ms - entry_ms > self.timeframe_barrier_secs * 1000.0:
-                ret_r = (price - self._entry_price) / self._entry_price / stop_frac if stop_frac > 0 else 0.0
-                trade = Trade(
-                    entry_time=self._entry_time,
-                    entry_price=self._entry_price,
-                    exit_time=str(timestamp_ms),
-                    exit_price=price,
-                    return_r=ret_r,
-                    side="long",
-                )
-                self._trade_log.append(trade)
-                self._position = Position.FLAT
-                self._last_exit_time = timestamp_ms
-                self._entry_price = 0.0
-                self._entry_time = None
-                info.update({
-                    "decision": TradeDecision.EXIT.value,
-                    "return_r": ret_r,
-                    "reason": "timeout",
-                })
-                return TradeDecision.EXIT, info
+        reserved_positions = len(self._open_trades) + len(self._cooldown_until_ms)
+        if self.max_concurrent_positions > 0 and reserved_positions >= self.max_concurrent_positions:
+            info["reason"] = "max_concurrent_positions"
+            info["open_positions"] = len(self._open_trades)
+            return TradeDecision.HOLD, info
+        if self._trades_this_hour >= self.max_trades_per_hour:
+            info["reason"] = "max_trades_per_hour"
+            return TradeDecision.HOLD, info
+        if self.trade_direction == "long" and proba >= self.threshold:
+            stop_frac, target_frac = self._barrier_fractions(bar_vol_std)
+            trade = _OpenTrade(
+                trade_id=self._next_trade_id,
+                entry_time=str(timestamp_ms),
+                entry_ms=timestamp_ms,
+                entry_price=price,
+                stop_fraction=stop_frac,
+                stop_price=price * (1.0 - stop_frac),
+                target_price=price * (1.0 + target_frac),
+            )
+            self._next_trade_id += 1
+            self._open_trades.append(trade)
+            self._position = Position.LONG
+            self._trades_this_hour += 1
+            info.update({
+                "decision": TradeDecision.ENTER_LONG.value,
+                "position": self._position.value,
+                "trade_id": trade.trade_id,
+                "open_positions": len(self._open_trades),
+                "stop_frac": stop_frac,
+                "target_frac": target_frac,
+                "stop_price": trade.stop_price,
+                "target_price": trade.target_price,
+            })
+            return TradeDecision.ENTER_LONG, info
+        info["reason"] = "below_threshold"
+        return TradeDecision.HOLD, info
 
         info["reason"] = "holding"
+        info["open_positions"] = len(self._open_trades)
         return TradeDecision.HOLD, info
 
     def reset(self) -> None:
         self._position = Position.FLAT
-        self._entry_price = 0.0
-        self._entry_time = None
+        self._open_trades.clear()
+        self._cooldown_until_ms.clear()
+        self._next_trade_id = 1
         self._last_exit_time = 0.0
         self._trades_this_hour = 0
         self._current_hour = None

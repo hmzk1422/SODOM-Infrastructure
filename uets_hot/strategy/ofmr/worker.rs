@@ -29,12 +29,16 @@ use crate::strategy::ofmr::{ComputeFeatures, StateBuilder};
 use crate::strategy::warmup::HistorySeedGate;
 #[cfg(any(unix, test))]
 use crate::worker::barriers::ActiveBarriers;
+#[cfg(any(unix, test))]
+use crate::worker::executor::quantity_for_capital;
 #[cfg(test)]
-use crate::worker::executor::{ExecutionConfig, ExecutionMode, quantity_for_capital};
+use crate::worker::executor::{ExecutionConfig, ExecutionMode};
 #[cfg(unix)]
 use crate::worker::executor::{ExecutionLimits, OrderExecutor};
 #[cfg(any(unix, test))]
-use crate::worker::policy::{PersistedPolicyState, apply_execution_policy};
+use crate::worker::policy::PersistedPolicyState;
+#[cfg(unix)]
+use crate::worker::policy::can_open_position;
 #[cfg(unix)]
 use crate::worker::socket::WorkerEvent;
 #[cfg(any(unix, test))]
@@ -46,7 +50,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 #[cfg(any(unix, test))]
 #[derive(Deserialize, Serialize)]
-struct PersistedAccountState {
+struct PersistedAccountStateV2 {
     version: u32,
     portfolio: Portfolio,
     entry_fees: f64,
@@ -58,6 +62,38 @@ struct PersistedAccountState {
     r_trades: usize,
     position: Position,
     active_barriers: Option<ActiveBarriers>,
+    order_quantity: f64,
+    order_sequence: u64,
+    policy: PersistedPolicyState,
+}
+
+#[cfg(any(unix, test))]
+#[derive(Clone, Debug, Deserialize, Serialize)]
+struct OpenTrade {
+    id: u64,
+    side: Position,
+    quantity: f64,
+    entry_price: f64,
+    stop_fraction: f64,
+    barriers: ActiveBarriers,
+    entry_timestamp_ms: Option<i64>,
+    entry_fees: f64,
+    exit_quantity: f64,
+    exit_notional: f64,
+    exit_fees: f64,
+}
+
+#[cfg(any(unix, test))]
+#[derive(Deserialize, Serialize)]
+struct PersistedAccountState {
+    version: u32,
+    portfolio: Portfolio,
+    account_sequence: u64,
+    r_multiple_sum: f64,
+    r_trades: usize,
+    position: Position,
+    open_trades: Vec<OpenTrade>,
+    cooldown_until_ms: Vec<i64>,
     order_quantity: f64,
     order_sequence: u64,
     policy: PersistedPolicyState,
@@ -126,17 +162,9 @@ struct PersistedMarketState {
 #[cfg(any(unix, test))]
 struct StrategyAccount {
     portfolio: Portfolio,
-    entry_fees: f64,
     sequence: u64,
-    entry_risk_per_unit: Option<f64>,
-    /// Absolute stop-loss price of the open position (if any), used for the
-    /// GUI stop-loss % readout.
-    #[allow(dead_code)]
-    stop_price: Option<f64>,
-    /// Absolute take-profit price of the open position (if any), used for the
-    /// GUI take-profit % readout.
-    #[allow(dead_code)]
-    target_price: Option<f64>,
+    open_trades: Vec<OpenTrade>,
+    cooldown_until_ms: Vec<i64>,
     r_multiple_sum: f64,
     r_trades: usize,
     last_mark: f64,
@@ -145,16 +173,14 @@ struct StrategyAccount {
 
 #[cfg(any(unix, test))]
 impl StrategyAccount {
-    fn new(starting_equity: f64) -> Result<Self, String> {
-        let portfolio = Portfolio::new(starting_equity, 1.0)
+    fn new(starting_equity: f64, leverage: f64) -> Result<Self, String> {
+        let portfolio = Portfolio::new(starting_equity, leverage)
             .map_err(|error| format!("invalid OFMR starting equity: {error}"))?;
         Ok(Self {
             portfolio,
-            entry_fees: 0.0,
             sequence: 0,
-            entry_risk_per_unit: None,
-            stop_price: None,
-            target_price: None,
+            open_trades: Vec::new(),
+            cooldown_until_ms: Vec::new(),
             r_multiple_sum: 0.0,
             r_trades: 0,
             last_mark: 0.0,
@@ -162,64 +188,145 @@ impl StrategyAccount {
         })
     }
 
-    fn apply_fills_and_mark(&mut self, fills: &[Fill], symbol: &str, price: f64) {
-        let old = self.portfolio.holdings().holding(symbol);
-        let mut exit_notional = 0.0;
-        let mut exit_qty = 0.0;
-        let mut exit_fees = 0.0;
-        let mut new_entry_fees = 0.0;
-        for fill in fills {
-            if !old.is_flat() && fill.side != old.side().unwrap_or(fill.side) {
-                let closed = fill.qty.min((old.size.abs() - exit_qty).max(0.0));
-                exit_notional += fill.price * closed;
-                exit_qty += closed;
-                exit_fees += if fill.qty > 0.0 {
-                    fill.fee * closed / fill.qty
-                } else {
-                    0.0
-                };
-            } else {
-                new_entry_fees += fill.fee;
-            }
-            self.portfolio.apply_fill(fill);
+    fn apply_entry_fills(
+        &mut self,
+        fills: &[Fill],
+        symbol: &str,
+        side: Position,
+        stop_fraction: f64,
+        target_fraction: f64,
+        entry_timestamp_ms: i64,
+        price: f64,
+    ) -> Result<(), String> {
+        if side == Position::Flat
+            || !stop_fraction.is_finite()
+            || stop_fraction <= 0.0
+            || !target_fraction.is_finite()
+            || target_fraction <= 0.0
+        {
+            return Err("OFMR entry requires a side and positive finite barriers".into());
         }
-        let new = self.portfolio.holdings().holding(symbol);
-        if old.is_flat() && !new.is_flat() {
-            self.entry_fees = new_entry_fees;
-        } else if !old.is_flat() && exit_qty > 0.0 {
-            let closed_fraction = (exit_qty / old.size.abs()).clamp(0.0, 1.0);
+        let expected_side = if side == Position::Long {
+            Side::Buy
+        } else {
+            Side::Sell
+        };
+        let mut quantity = 0.0;
+        let mut entry_notional = 0.0;
+        let mut entry_fees = 0.0;
+        if fills.iter().any(|fill| {
+            fill.side != expected_side
+                || !fill.qty.is_finite()
+                || fill.qty <= 0.0
+                || !fill.price.is_finite()
+                || fill.price <= 0.0
+                || !fill.fee.is_finite()
+                || fill.fee < 0.0
+        }) {
+            return Err("OFMR entry returned an invalid fill side, quantity, price, or fee".into());
+        }
+        for fill in fills {
+            self.portfolio.apply_fill(fill);
+            quantity += fill.qty;
+            entry_notional += fill.qty * fill.price;
+            entry_fees += fill.fee;
+        }
+        if quantity > 0.0 {
+            let entry_price = entry_notional / quantity;
+            let barriers = ActiveBarriers::new(entry_price, side, stop_fraction, target_fraction);
+            self.open_trades.push(OpenTrade {
+                id: self.sequence.saturating_add(1),
+                side,
+                quantity,
+                entry_price,
+                stop_fraction,
+                barriers,
+                entry_timestamp_ms: Some(entry_timestamp_ms),
+                entry_fees,
+                exit_quantity: 0.0,
+                exit_notional: 0.0,
+                exit_fees: 0.0,
+            });
+            self.sequence = self.sequence.saturating_add(1);
+        }
+        self.mark(symbol, price, !fills.is_empty());
+        Ok(())
+    }
+
+    fn apply_exit_fills(
+        &mut self,
+        fills: &[Fill],
+        trade_id: u64,
+        symbol: &str,
+        price: f64,
+    ) -> Result<(), String> {
+        let Some(index) = self
+            .open_trades
+            .iter()
+            .position(|trade| trade.id == trade_id)
+        else {
+            return Err(format!("OFMR exit refers to unknown trade id {trade_id}"));
+        };
+        let mut trade_state = self.open_trades[index].clone();
+        let expected_side = if trade_state.side == Position::Long {
+            Side::Sell
+        } else {
+            Side::Buy
+        };
+        let requested_quantity: f64 = fills.iter().map(|fill| fill.qty).sum();
+        if fills
+            .iter()
+            .any(|fill| fill.side != expected_side || !fill.qty.is_finite() || fill.qty <= 0.0)
+            || requested_quantity > trade_state.quantity + 1e-9
+        {
+            return Err("OFMR exit returned a fill outside the selected trade quantity".into());
+        }
+        for fill in fills {
+            self.portfolio.apply_fill(fill);
+            trade_state.exit_quantity += fill.qty;
+            trade_state.exit_notional += fill.price * fill.qty;
+            trade_state.exit_fees += fill.fee;
+            trade_state.quantity = (trade_state.quantity - fill.qty).max(0.0);
+        }
+        if trade_state.quantity <= 1e-9 {
+            self.open_trades.remove(index);
+            let exit_price = trade_state.exit_notional / trade_state.exit_quantity;
+            let entry_side = if trade_state.side == Position::Long {
+                Side::Buy
+            } else {
+                Side::Sell
+            };
             let trade = Trade::new(
                 symbol,
-                old.side().unwrap_or(Side::Buy),
-                old.avg_entry,
-                exit_notional / exit_qty,
-                exit_qty,
-                self.entry_fees * closed_fraction + exit_fees,
-                self.sequence,
-                self.sequence.saturating_add(1),
+                entry_side,
+                trade_state.entry_price,
+                exit_price,
+                trade_state.exit_quantity,
+                trade_state.entry_fees + trade_state.exit_fees,
+                trade_state.id,
+                trade_state.id.saturating_add(1),
             );
             self.portfolio.record_trade(trade.clone());
-            let risk_per_unit = self.entry_risk_per_unit.unwrap_or(old.avg_entry * 0.0003);
+            let risk_per_unit = trade_state.entry_price * trade_state.stop_fraction;
             if let Some(r_multiple) = trade.r_multiple(risk_per_unit) {
                 self.r_multiple_sum += r_multiple;
                 self.r_trades += 1;
             }
-            self.entry_fees = if new.is_flat() {
-                0.0
-            } else {
-                self.entry_fees * (1.0 - closed_fraction) + new_entry_fees
-            };
-            if new.is_flat() {
-                self.entry_risk_per_unit = None;
-            }
+        } else {
+            self.open_trades[index] = trade_state;
         }
         if !fills.is_empty() {
             self.sequence = self.sequence.saturating_add(1);
         }
+        self.mark(symbol, price, !fills.is_empty());
+        Ok(())
+    }
+
+    fn mark(&mut self, symbol: &str, price: f64, force: bool) {
         if price.is_finite() && price > 0.0 {
             self.last_mark = price;
             let now = std::time::Instant::now();
-            if !fills.is_empty()
+            if force
                 || self
                     .last_mark_at
                     .is_none_or(|last| now.duration_since(last).as_millis() >= 100)
@@ -241,22 +348,18 @@ impl StrategyAccount {
     fn persist_state(
         &self,
         position: Position,
-        active_barriers: Option<ActiveBarriers>,
         executor: &OrderExecutor,
         policy: PersistedPolicyState,
     ) -> Result<Vec<u8>, String> {
         bincode::serialize(&PersistedAccountState {
-            version: 2,
+            version: 3,
             portfolio: self.portfolio.clone(),
-            entry_fees: self.entry_fees,
             account_sequence: self.sequence,
-            entry_risk_per_unit: self.entry_risk_per_unit,
-            stop_price: self.stop_price,
-            target_price: self.target_price,
             r_multiple_sum: self.r_multiple_sum,
             r_trades: self.r_trades,
             position,
-            active_barriers,
+            open_trades: self.open_trades.clone(),
+            cooldown_until_ms: self.cooldown_until_ms.clone(),
             order_quantity: executor.quantity,
             order_sequence: executor.sequence,
             policy,
@@ -269,11 +372,13 @@ impl StrategyAccount {
         bytes: &[u8],
         symbol: &str,
         executor: &mut OrderExecutor,
-    ) -> Result<(Self, Position, Option<ActiveBarriers>, PersistedPolicyState), String> {
-        let (account, position, barriers, quantity, sequence, policy) =
+        max_leverage: f64,
+    ) -> Result<(Self, Position, PersistedPolicyState), String> {
+        let (mut account, position, _open_trades, quantity, sequence, policy) =
             Self::decode_persisted_state(bytes, symbol)?;
+        account.portfolio.set_leverage(max_leverage)?;
         executor.restore_position(quantity, sequence);
-        Ok((account, position, barriers, policy))
+        Ok((account, position, policy))
     }
 
     #[cfg(any(unix, test))]
@@ -284,98 +389,231 @@ impl StrategyAccount {
         (
             Self,
             Position,
-            Option<ActiveBarriers>,
+            Vec<OpenTrade>,
             f64,
             u64,
             PersistedPolicyState,
         ),
         String,
     > {
-        let (state, policy) = match bincode::deserialize::<PersistedAccountState>(bytes) {
-            Ok(state) if state.version == 2 => {
-                let policy = state.policy;
-                (state, policy)
-            }
+        let decoded = match bincode::deserialize::<PersistedAccountState>(bytes) {
+            Ok(state) if state.version == 3 => (
+                state.portfolio,
+                state.account_sequence,
+                state.r_multiple_sum,
+                state.r_trades,
+                state.position,
+                state.open_trades,
+                state.cooldown_until_ms,
+                state.order_quantity,
+                state.order_sequence,
+                state.policy,
+            ),
             Ok(state) => {
                 return Err(format!(
                     "unsupported OFMR recovery state version {}",
                     state.version
                 ));
             }
-            Err(v2_error) => {
-                let legacy: PersistedAccountStateV1 =
-                    bincode::deserialize(bytes).map_err(|v1_error| {
-                        format!("decode OFMR recovery state as v2 ({v2_error}) or v1 ({v1_error})")
-                    })?;
-                if legacy.version != 1 {
+            Err(v3_error) => match bincode::deserialize::<PersistedAccountStateV2>(bytes) {
+                Ok(state) if state.version == 2 => {
+                    let open_trades = Self::legacy_open_trades(
+                        state.position,
+                        state.active_barriers,
+                        state.order_quantity,
+                        state.entry_fees,
+                        state.entry_risk_per_unit,
+                        state.account_sequence,
+                        state.policy.entry_timestamp_ms,
+                        &state.portfolio,
+                        symbol,
+                    )?;
+                    (
+                        state.portfolio,
+                        state.account_sequence,
+                        state.r_multiple_sum,
+                        state.r_trades,
+                        state.position,
+                        open_trades,
+                        Vec::new(),
+                        state.order_quantity,
+                        state.order_sequence,
+                        state.policy,
+                    )
+                }
+                Ok(state) => {
                     return Err(format!(
                         "unsupported OFMR recovery state version {}",
-                        legacy.version
+                        state.version
                     ));
                 }
-                (
-                    PersistedAccountState {
-                        version: 2,
-                        portfolio: legacy.portfolio,
-                        entry_fees: legacy.entry_fees,
-                        account_sequence: legacy.account_sequence,
-                        entry_risk_per_unit: legacy.entry_risk_per_unit,
-                        stop_price: legacy.stop_price,
-                        target_price: legacy.target_price,
-                        r_multiple_sum: legacy.r_multiple_sum,
-                        r_trades: legacy.r_trades,
-                        position: legacy.position,
-                        active_barriers: legacy.active_barriers,
-                        order_quantity: legacy.order_quantity,
-                        order_sequence: legacy.order_sequence,
-                        policy: PersistedPolicyState::default(),
-                    },
-                    PersistedPolicyState::default(),
-                )
-            }
+                Err(v2_error) => {
+                    let legacy: PersistedAccountStateV1 =
+                            bincode::deserialize(bytes).map_err(|v1_error| {
+                                format!(
+                                    "decode OFMR recovery state as v3 ({v3_error}), v2 ({v2_error}), or v1 ({v1_error})"
+                                )
+                            })?;
+                    if legacy.version != 1 {
+                        return Err(format!(
+                            "unsupported OFMR recovery state version {}",
+                            legacy.version
+                        ));
+                    }
+                    let policy = PersistedPolicyState::default();
+                    let open_trades = Self::legacy_open_trades(
+                        legacy.position,
+                        legacy.active_barriers,
+                        legacy.order_quantity,
+                        legacy.entry_fees,
+                        legacy.entry_risk_per_unit,
+                        legacy.account_sequence,
+                        policy.entry_timestamp_ms,
+                        &legacy.portfolio,
+                        symbol,
+                    )?;
+                    (
+                        legacy.portfolio,
+                        legacy.account_sequence,
+                        legacy.r_multiple_sum,
+                        legacy.r_trades,
+                        legacy.position,
+                        open_trades,
+                        Vec::new(),
+                        legacy.order_quantity,
+                        legacy.order_sequence,
+                        policy,
+                    )
+                }
+            },
         };
-        let holding = state.portfolio.holdings().holding(symbol);
+        let (
+            portfolio,
+            account_sequence,
+            r_multiple_sum,
+            r_trades,
+            state_position,
+            open_trades,
+            cooldown_until_ms,
+            order_quantity,
+            order_sequence,
+            policy,
+        ) = decoded;
+        let holding = portfolio.holdings().holding(symbol);
         let holding_position = match holding.side() {
             None => Position::Flat,
             Some(Side::Buy) => Position::Long,
             Some(Side::Sell) => Position::Short,
         };
-        if state.position != holding_position {
+        if state_position != holding_position {
             return Err(format!(
                 "persisted OFMR strategy position {:?} disagrees with portfolio holding {:?}",
-                state.position, holding
+                state_position, holding
             ));
         }
-        if !state.order_quantity.is_finite()
-            || state.order_quantity < 0.0
-            || (state.order_quantity - holding.size.abs()).abs() > 1e-9
+        if !order_quantity.is_finite()
+            || order_quantity < 0.0
+            || (order_quantity - holding.size.abs()).abs() > 1e-9
         {
             return Err(format!(
                 "persisted OFMR order quantity {} disagrees with holding size {}",
-                state.order_quantity,
+                order_quantity,
                 holding.size.abs()
             ));
         }
+        let open_quantity: f64 = open_trades.iter().map(|trade| trade.quantity).sum();
+        if (open_quantity - order_quantity).abs() > 1e-9
+            || open_trades.iter().any(|trade| {
+                trade.side != state_position || !trade.quantity.is_finite() || trade.quantity <= 0.0
+            })
+        {
+            return Err(
+                "persisted OFMR open trades disagree with the aggregate position quantity or side"
+                    .into(),
+            );
+        }
         let account = Self {
-            portfolio: state.portfolio,
-            entry_fees: state.entry_fees,
-            sequence: state.account_sequence,
-            entry_risk_per_unit: state.entry_risk_per_unit,
-            stop_price: state.stop_price,
-            target_price: state.target_price,
-            r_multiple_sum: state.r_multiple_sum,
-            r_trades: state.r_trades,
+            portfolio,
+            sequence: account_sequence,
+            open_trades: open_trades.clone(),
+            cooldown_until_ms,
+            r_multiple_sum,
+            r_trades,
             last_mark: holding.avg_entry,
             last_mark_at: None,
         };
         Ok((
             account,
-            state.position,
-            state.active_barriers,
-            state.order_quantity,
-            state.order_sequence,
+            state_position,
+            open_trades,
+            order_quantity,
+            order_sequence,
             policy,
         ))
+    }
+
+    fn legacy_open_trades(
+        position: Position,
+        barriers: Option<ActiveBarriers>,
+        quantity: f64,
+        entry_fees: f64,
+        entry_risk_per_unit: Option<f64>,
+        id: u64,
+        entry_timestamp_ms: Option<i64>,
+        portfolio: &Portfolio,
+        symbol: &str,
+    ) -> Result<Vec<OpenTrade>, String> {
+        if position == Position::Flat {
+            return Ok(Vec::new());
+        }
+        let barriers = barriers.ok_or_else(|| {
+            "cannot migrate open legacy OFMR position without persisted barriers".to_string()
+        })?;
+        let holding = portfolio.holdings().holding(symbol);
+        let entry_price = holding.avg_entry;
+        let stop_fraction = entry_risk_per_unit
+            .filter(|risk| risk.is_finite() && *risk > 0.0)
+            .map(|risk| risk / entry_price)
+            .unwrap_or_else(|| (entry_price - barriers.stop_price).abs() / entry_price);
+        if !entry_price.is_finite()
+            || entry_price <= 0.0
+            || !quantity.is_finite()
+            || quantity <= 0.0
+            || !stop_fraction.is_finite()
+            || stop_fraction <= 0.0
+        {
+            return Err("legacy OFMR position has invalid entry, quantity, or risk".into());
+        }
+        Ok(vec![OpenTrade {
+            id,
+            side: position,
+            quantity,
+            entry_price,
+            stop_fraction,
+            barriers,
+            entry_timestamp_ms,
+            entry_fees,
+            exit_quantity: 0.0,
+            exit_notional: 0.0,
+            exit_fees: 0.0,
+        }])
+    }
+
+    fn stop_price(&self) -> Option<f64> {
+        self.open_trades
+            .first()
+            .map(|trade| trade.barriers.stop_price)
+    }
+
+    fn target_price(&self) -> Option<f64> {
+        self.open_trades
+            .first()
+            .map(|trade| trade.barriers.target_price)
+    }
+
+    fn prune_concurrency_cooldowns(&mut self, timestamp_ms: i64) {
+        self.cooldown_until_ms
+            .retain(|expiry| timestamp_ms < *expiry);
     }
 
     #[cfg(any(unix, test))]
@@ -443,12 +681,15 @@ pub fn run(socket_path: &str, symbol: &str) -> Result<(), String> {
         }
     );
 
-    let (mut account, mut position, mut active_barriers, mut policy_state) = match live_db
-        .read_recovery_state()?
-    {
+    let (mut account, mut position, mut policy_state) = match live_db.read_recovery_state()? {
         Some(bytes) => {
-            let mut restored = StrategyAccount::restore_state(&bytes, symbol, &mut executor)?;
-            if restored.1 != Position::Flat && restored.3.entry_timestamp_ms.is_none() {
+            let mut restored = StrategyAccount::restore_state(
+                &bytes,
+                symbol,
+                &mut executor,
+                settings.trade.max_leverage,
+            )?;
+            if restored.1 != Position::Flat && restored.2.entry_timestamp_ms.is_none() {
                 eprintln!(
                     "[strategy] recovered open OFMR position without a persisted entry timestamp; max-hold timeout cannot be reconstructed"
                 );
@@ -474,12 +715,11 @@ pub fn run(socket_path: &str, symbol: &str) -> Result<(), String> {
                     "session {session_id} has prior portfolio/trade records but no crash-recovery state; refusing to reset account. Start a new session only if you intend to reset it."
                 ));
             }
-            let account = StrategyAccount::new(starting_equity)?;
+            let account = StrategyAccount::new(starting_equity, settings.trade.max_leverage)?;
             let policy_state = PersistedPolicyState::default();
-            let initial_state =
-                account.persist_state(Position::Flat, None, &executor, policy_state)?;
+            let initial_state = account.persist_state(Position::Flat, &executor, policy_state)?;
             live_db.write_recovery_state(&initial_state)?;
-            (account, Position::Flat, None, policy_state)
+            (account, Position::Flat, policy_state)
         }
     };
     let mut telemetry = StrategyTelemetry::new(symbol, &account, ping_url)?;
@@ -541,25 +781,11 @@ pub fn run(socket_path: &str, symbol: &str) -> Result<(), String> {
                     &state.features,
                     &settings,
                 );
-            let barrier_hit = active_barrier_hit(active_barriers, price);
-            let decision = apply_execution_policy(
-                model_decision,
-                position,
-                &mut policy_state,
-                timestamp_ms,
-                barrier_hit,
-                settings.trade.lockout_seconds,
-                settings.trade.max_trades_per_hour,
-                settings.trade.max_hold_seconds,
-            );
-            let decision_label = if decision == Decision::Hold && !model_inputs_ready {
-                format!("Hold (warming up: {})", missing_columns.join(", "))
-            } else {
-                format!("{decision:?}")
-            };
-            if decision != Decision::Hold && (!price.is_finite() || price <= 0.0) {
+            let is_entry = matches!(model_decision, Decision::EnterLong | Decision::EnterShort);
+            if (is_entry || !account.open_trades.is_empty()) && (!price.is_finite() || price <= 0.0)
+            {
                 return Err(format!(
-                    "refusing {decision:?} for {symbol}: invalid market price {price}"
+                    "refusing OFMR execution for {symbol}: invalid market price {price}"
                 ));
             }
             let previous_position = position;
@@ -570,54 +796,140 @@ pub fn run(socket_path: &str, symbol: &str) -> Result<(), String> {
             let previous_fees = account.portfolio.holdings().fees_paid();
             let bid_price = row.get("bid_price");
             let ask_price = row.get("ask_price");
-            let fills_result =
-                executor.act(symbol, decision, &mut position, price, bid_price, ask_price);
-            telemetry.record_order_ack(executor.last_order_ack_rtt_ms);
-            let fills = match fills_result {
-                Ok(fills) => fills,
-                Err(error) => {
-                    telemetry.publish(
-                        Some(decision_label.clone()),
-                        Some(started.elapsed().as_nanos().min(u64::MAX as u128) as u64),
-                        executor.last_decision_to_order_ms,
-                        executor.last_order_to_fill_ms,
-                        &account,
-                    );
-                    return Err(error);
-                }
-            };
-            account.apply_fills_and_mark(&fills, symbol, price);
-            if previous_position == Position::Flat && position != Position::Flat {
-                let filled_qty = fills.iter().map(|fill| fill.qty).sum::<f64>();
-                let entry_price = if filled_qty > 0.0 {
-                    fills.iter().map(|fill| fill.price * fill.qty).sum::<f64>() / filled_qty
-                } else {
-                    price
-                };
-                active_barriers = Some(ActiveBarriers::new(
-                    entry_price,
-                    position,
-                    stop_fraction,
-                    target_fraction,
-                ));
-                policy_state.entry_timestamp_ms = Some(timestamp_ms);
-                policy_state.trades_this_hour = policy_state.trades_this_hour.saturating_add(1);
-                account.entry_risk_per_unit = Some(entry_price * stop_fraction);
-                let barriers = active_barriers.as_ref().unwrap();
-                account.stop_price = Some(barriers.stop_price);
-                account.target_price = Some(barriers.target_price);
-            } else if position == Position::Flat {
-                active_barriers = None;
-                account.stop_price = None;
-                account.target_price = None;
-                if previous_position != Position::Flat {
-                    policy_state.entry_timestamp_ms = None;
-                    policy_state.last_exit_timestamp_ms = timestamp_ms;
+            let mut fills = Vec::new();
+            let cooldown_ms = (settings.trade.lockout_seconds * 1_000.0) as i64;
+            account.prune_concurrency_cooldowns(timestamp_ms);
+            let timeout_ms = i64::try_from(settings.trade.max_hold_seconds.saturating_mul(1_000))
+                .unwrap_or(i64::MAX);
+            let exit_trade_ids: Vec<_> = account
+                .open_trades
+                .iter()
+                .filter(|trade| {
+                    model_decision == Decision::Exit
+                        || trade.barriers.hit(price)
+                        || trade.entry_timestamp_ms.is_some_and(|entry_ms| {
+                            timestamp_ms.saturating_sub(entry_ms) > timeout_ms
+                        })
+                })
+                .map(|trade| (trade.id, trade.quantity))
+                .collect();
+            let open_trades_before_exits = account.open_trades.len();
+            let mut exit_fill_count = 0;
+            for (trade_id, quantity) in &exit_trade_ids {
+                let exit_fills = executor.act_quantity(
+                    symbol,
+                    Decision::Exit,
+                    &mut position,
+                    price,
+                    bid_price,
+                    ask_price,
+                    Some(*quantity),
+                )?;
+                telemetry.record_order_ack(executor.last_order_ack_rtt_ms);
+                if !exit_fills.is_empty() {
+                    account.apply_exit_fills(&exit_fills, *trade_id, symbol, price)?;
+                    if settings.trade.max_concurrent_positions > 0
+                        && !account
+                            .open_trades
+                            .iter()
+                            .any(|trade| trade.id == *trade_id)
+                    {
+                        account.cooldown_until_ms.push(
+                            timestamp_ms
+                                .saturating_add(1_000)
+                                .saturating_add(cooldown_ms),
+                        );
+                    }
+                    exit_fill_count += exit_fills.len();
+                    fills.extend(exit_fills);
                 }
             }
+            if account.open_trades.len() < open_trades_before_exits {
+                policy_state.last_exit_timestamp_ms = timestamp_ms;
+            }
+
+            policy_state.advance_to(timestamp_ms);
+            let mut decision_label = if !model_inputs_ready && is_entry {
+                format!("Hold (warming up: {})", missing_columns.join(", "))
+            } else if model_decision == Decision::Exit {
+                "Exit".to_string()
+            } else if exit_fill_count > 0 {
+                "Exit (barrier or timeout)".to_string()
+            } else {
+                format!("{model_decision:?}")
+            };
+            if is_entry && model_inputs_ready {
+                let requested_side = if model_decision == Decision::EnterLong {
+                    Position::Long
+                } else {
+                    Position::Short
+                };
+                let side_compatible = account
+                    .open_trades
+                    .iter()
+                    .all(|trade| trade.side == requested_side);
+                if !can_open_position(
+                    account.open_trades.len() + account.cooldown_until_ms.len(),
+                    settings.trade.max_concurrent_positions,
+                    policy_state.trades_this_hour,
+                    settings.trade.max_trades_per_hour,
+                ) {
+                    decision_label = "Hold (concurrency or hourly trade cap)".into();
+                } else if !side_compatible {
+                    decision_label = "Hold (opposite-side position open)".into();
+                } else if stop_fraction.is_finite() && stop_fraction > 0.0 {
+                    let marks = std::collections::BTreeMap::from([(symbol.to_string(), price)]);
+                    let equity = account.portfolio.equity(&marks);
+                    let gross_exposure = account.portfolio.gross_exposure(&marks);
+                    let available_notional =
+                        (equity * settings.trade.max_leverage - gross_exposure).max(0.0);
+                    let risk_notional =
+                        equity.max(0.0) * settings.trade.risk_pct_per_trade / stop_fraction;
+                    let notional = risk_notional
+                        .min(settings.trade.max_position_usd)
+                        .min(available_notional);
+                    let quantity =
+                        quantity_for_capital(notional, price, settings.trade.min_order_size);
+                    if let Some(quantity) = quantity {
+                        let entry_fills = executor.act_quantity(
+                            symbol,
+                            model_decision,
+                            &mut position,
+                            price,
+                            bid_price,
+                            ask_price,
+                            Some(quantity),
+                        )?;
+                        telemetry.record_order_ack(executor.last_order_ack_rtt_ms);
+                        if !entry_fills.is_empty() {
+                            account.apply_entry_fills(
+                                &entry_fills,
+                                symbol,
+                                requested_side,
+                                stop_fraction,
+                                target_fraction,
+                                timestamp_ms,
+                                price,
+                            )?;
+                            policy_state.trades_this_hour =
+                                policy_state.trades_this_hour.saturating_add(1);
+                            fills.extend(entry_fills);
+                        }
+                    } else {
+                        decision_label = "Hold (risk size below minimum order)".into();
+                    }
+                } else {
+                    decision_label = "Hold (invalid stop risk)".into();
+                }
+            }
+            account.mark(symbol, price, !fills.is_empty());
+            policy_state.entry_timestamp_ms = account
+                .open_trades
+                .iter()
+                .filter_map(|trade| trade.entry_timestamp_ms)
+                .min();
             if !fills.is_empty() || previous_position != position {
-                let recovery_state =
-                    account.persist_state(position, active_barriers, &executor, policy_state)?;
+                let recovery_state = account.persist_state(position, &executor, policy_state)?;
                 live_db.write_recovery_state(&recovery_state)?;
             }
             if account.last_mark.is_finite() && account.last_mark > 0.0 {
@@ -646,7 +958,7 @@ pub fn run(socket_path: &str, symbol: &str) -> Result<(), String> {
                 &state.features,
                 event_ms,
                 recv_ms,
-                &format!("{decision:?}"),
+                &decision_label,
                 &format!("{previous_position:?}"),
                 &format!("{position:?}"),
                 &fills,
@@ -1017,10 +1329,10 @@ impl StrategyTelemetry {
         let (stop_loss_pct, take_profit_pct, price_vs_entry_pct) = if position_open {
             (
                 account
-                    .stop_price
+                    .stop_price()
                     .map(|stop| (entry - stop).abs() / entry * 100.0),
                 account
-                    .target_price
+                    .target_price()
                     .map(|target| (target - entry).abs() / entry * 100.0),
                 Some((mark - entry) / entry * 100.0),
             )
@@ -1061,7 +1373,7 @@ impl StrategyTelemetry {
             ),
             (
                 "open_positions".into(),
-                serde_json::json!(if holding.is_flat() { 0 } else { 1 }),
+                serde_json::json!(account.open_trades.len()),
             ),
             ("stop_loss_pct".into(), serde_json::json!(stop_loss_pct)),
             ("take_profit_pct".into(), serde_json::json!(take_profit_pct)),
@@ -1323,6 +1635,7 @@ pub fn run(_socket_path: &str, _symbol: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::worker::policy::apply_execution_policy;
 
     #[test]
     fn warming_up_diagnostic_names_missing_and_non_finite_inputs() {
@@ -1350,8 +1663,20 @@ mod tests {
     }
 
     #[test]
+    fn cooldown_slots_are_released_at_expiry() {
+        let mut account = StrategyAccount::new(1_000.0, 1.0).unwrap();
+        account.cooldown_until_ms = vec![2_000, 3_000];
+
+        account.prune_concurrency_cooldowns(2_000);
+        assert_eq!(account.cooldown_until_ms, vec![3_000]);
+
+        account.prune_concurrency_cooldowns(3_000);
+        assert!(account.cooldown_until_ms.is_empty());
+    }
+
+    #[test]
     fn legacy_account_state_v1_restores_with_default_policy() {
-        let account = StrategyAccount::new(1_000.0).unwrap();
+        let account = StrategyAccount::new(1_000.0, 1.0).unwrap();
         let bytes = bincode::serialize(&PersistedAccountStateV1 {
             version: 1,
             portfolio: account.portfolio.clone(),
@@ -1369,10 +1694,10 @@ mod tests {
         })
         .unwrap();
 
-        let (_, position, barriers, quantity, sequence, policy) =
+        let (_, position, open_trades, quantity, sequence, policy) =
             StrategyAccount::decode_persisted_state(&bytes, "BTCUSDT").unwrap();
         assert_eq!(position, Position::Flat);
-        assert!(barriers.is_none());
+        assert!(open_trades.is_empty());
         assert_eq!(quantity, 0.0);
         assert_eq!(sequence, 0);
         assert_eq!(policy, PersistedPolicyState::default());
@@ -1506,27 +1831,20 @@ mod tests {
             "ofmr",
             "btcusdt",
         );
-        let mut account = StrategyAccount::new(1_000.0).unwrap();
-        account.apply_fills_and_mark(
-            &[Fill::new("entry", "BTCUSDT", Side::Buy, 0.5, 100.0, 0.25)],
-            "BTCUSDT",
-            100.0,
-        );
-        account.last_mark = 102.0;
-        account.portfolio.mark(&std::collections::BTreeMap::from([(
-            "BTCUSDT".to_string(),
-            102.0,
-        )]));
+        let mut account = StrategyAccount::new(1_000.0, 10.0).unwrap();
+        account
+            .apply_entry_fills(
+                &[Fill::new("entry", "BTCUSDT", Side::Buy, 0.5, 100.0, 0.25)],
+                "BTCUSDT",
+                Position::Long,
+                0.02,
+                0.04,
+                1_000,
+                100.0,
+            )
+            .unwrap();
+        account.mark("BTCUSDT", 102.0, true);
         let ledger_state = account.portfolio.ledger().recovery_state();
-        account.entry_fees = 0.25;
-        account.entry_risk_per_unit = Some(1.0);
-        account.stop_price = Some(98.0);
-        account.target_price = Some(104.0);
-        let barriers = Some(ActiveBarriers {
-            stop_price: 98.0,
-            target_price: 104.0,
-            is_long: true,
-        });
         let policy = PersistedPolicyState {
             entry_timestamp_ms: Some(1_000),
             last_exit_timestamp_ms: 500,
@@ -1534,17 +1852,14 @@ mod tests {
             trades_this_hour: 2,
         };
         let state = bincode::serialize(&PersistedAccountState {
-            version: 2,
+            version: 3,
             portfolio: account.portfolio.clone(),
-            entry_fees: account.entry_fees,
             account_sequence: account.sequence,
-            entry_risk_per_unit: account.entry_risk_per_unit,
-            stop_price: account.stop_price,
-            target_price: account.target_price,
             r_multiple_sum: account.r_multiple_sum,
             r_trades: account.r_trades,
             position: Position::Long,
-            active_barriers: barriers,
+            open_trades: account.open_trades.clone(),
+            cooldown_until_ms: vec![5_000],
             order_quantity: 0.5,
             order_sequence: 7,
             policy,
@@ -1569,7 +1884,7 @@ mod tests {
         );
         let bytes = reopened.read_recovery_state().unwrap().unwrap();
         let market_state = reopened.read_market_state().unwrap().unwrap();
-        let (restored, position, restored_barriers, quantity, order_sequence, restored_policy) =
+        let (restored, position, restored_trades, quantity, order_sequence, restored_policy) =
             StrategyAccount::decode_persisted_state(&bytes, "BTCUSDT").unwrap();
         let mut restored = restored;
         assert!(
@@ -1598,7 +1913,49 @@ mod tests {
         );
         assert_eq!(quantity, 0.5);
         assert_eq!(order_sequence, 7);
-        assert_eq!(restored_barriers, barriers);
+        assert_eq!(restored_trades.len(), 1);
+        assert_eq!(restored.cooldown_until_ms, vec![5_000]);
+        assert_eq!(restored_trades[0].quantity, 0.5);
+        assert_eq!(restored.stop_price(), Some(98.0));
+        assert_eq!(restored.target_price(), Some(104.0));
+    }
+
+    #[test]
+    fn legacy_v2_open_position_migrates_to_one_persisted_trade_lot() {
+        let mut portfolio = Portfolio::new(1_000.0, 1.0).unwrap();
+        portfolio.apply_fill(&Fill::new("entry", "BTCUSDT", Side::Buy, 0.5, 100.0, 0.25));
+        let barriers = ActiveBarriers::new(100.0, Position::Long, 0.02, 0.04);
+        let bytes = bincode::serialize(&PersistedAccountStateV2 {
+            version: 2,
+            portfolio,
+            entry_fees: 0.25,
+            account_sequence: 4,
+            entry_risk_per_unit: Some(2.0),
+            stop_price: Some(barriers.stop_price),
+            target_price: Some(barriers.target_price),
+            r_multiple_sum: 1.5,
+            r_trades: 2,
+            position: Position::Long,
+            active_barriers: Some(barriers),
+            order_quantity: 0.5,
+            order_sequence: 7,
+            policy: PersistedPolicyState {
+                entry_timestamp_ms: Some(1_000),
+                ..PersistedPolicyState::default()
+            },
+        })
+        .unwrap();
+
+        let (account, position, open_trades, quantity, order_sequence, policy) =
+            StrategyAccount::decode_persisted_state(&bytes, "BTCUSDT").unwrap();
+        assert_eq!(position, Position::Long);
+        assert_eq!(quantity, 0.5);
+        assert_eq!(order_sequence, 7);
+        assert_eq!(open_trades.len(), 1);
+        assert_eq!(open_trades[0].stop_fraction, 0.02);
+        assert_eq!(open_trades[0].entry_timestamp_ms, Some(1_000));
+        assert_eq!(account.r_trades, 2);
+        assert_eq!(policy.entry_timestamp_ms, Some(1_000));
     }
 
     #[test]
@@ -1642,11 +1999,23 @@ mod tests {
 
     #[test]
     fn strategy_account_marks_equity_and_records_closed_trade_metrics() {
-        let mut account = StrategyAccount::new(1_000.0).unwrap();
+        let mut account = StrategyAccount::new(1_000.0, 1.0).unwrap();
         let entry = Fill::new("entry", "btcusdt", Side::Buy, 1.0, 100.0, 0.4);
-        account.apply_fills_and_mark(&[entry], "btcusdt", 100.0);
+        account
+            .apply_entry_fills(
+                &[entry],
+                "btcusdt",
+                Position::Long,
+                0.0003,
+                0.003,
+                1_000,
+                100.0,
+            )
+            .unwrap();
         let exit = Fill::new("exit", "btcusdt", Side::Sell, 1.0, 120.0, 0.4);
-        account.apply_fills_and_mark(&[exit], "btcusdt", 120.0);
+        account
+            .apply_exit_fills(&[exit], 1, "btcusdt", 120.0)
+            .unwrap();
 
         let stats = PerformanceStats::from_ledger(account.portfolio.ledger(), 1.0);
         assert_eq!(
@@ -1657,11 +2026,73 @@ mod tests {
         assert_eq!(stats.trades, 1);
         assert_eq!(stats.wins, 1);
         assert_eq!(account.r_trades, 1);
-        // Fallback risk = 100 * 0.0003 (min-vol 0.001 x 0.3 barrier) = 0.03,
-        // so R = 19.2 / 0.03 = 640.
+        // Risk per unit = 100 * 0.0003 = 0.03, so net R = 19.2 / 0.03.
         assert!((account.r_multiple_sum - 640.0).abs() < 1e-9);
     }
 
+    #[test]
+    fn concurrent_lots_keep_independent_risk_and_partial_exit_state() {
+        let mut account = StrategyAccount::new(1_000.0, 10.0).unwrap();
+        account
+            .apply_entry_fills(
+                &[Fill::new("entry-1", "BTCUSDT", Side::Buy, 1.0, 100.0, 0.2)],
+                "BTCUSDT",
+                Position::Long,
+                0.01,
+                0.1,
+                1_000,
+                100.0,
+            )
+            .unwrap();
+        account
+            .apply_entry_fills(
+                &[Fill::new("entry-2", "BTCUSDT", Side::Buy, 2.0, 110.0, 0.4)],
+                "BTCUSDT",
+                Position::Long,
+                0.02,
+                0.2,
+                2_000,
+                110.0,
+            )
+            .unwrap();
+        assert_eq!(account.open_trades.len(), 2);
+
+        account
+            .apply_exit_fills(
+                &[Fill::new("exit-1", "BTCUSDT", Side::Sell, 1.0, 110.0, 0.1)],
+                1,
+                "BTCUSDT",
+                110.0,
+            )
+            .unwrap();
+        assert_eq!(account.open_trades.len(), 1);
+        assert_eq!(account.open_trades[0].id, 2);
+        assert_eq!(account.r_trades, 1);
+
+        account
+            .apply_exit_fills(
+                &[Fill::new("exit-2a", "BTCUSDT", Side::Sell, 1.0, 120.0, 0.1)],
+                2,
+                "BTCUSDT",
+                120.0,
+            )
+            .unwrap();
+        assert_eq!(account.open_trades.len(), 1);
+        assert_eq!(account.open_trades[0].quantity, 1.0);
+        assert_eq!(account.r_trades, 1);
+        account
+            .apply_exit_fills(
+                &[Fill::new("exit-2b", "BTCUSDT", Side::Sell, 1.0, 122.0, 0.1)],
+                2,
+                "BTCUSDT",
+                122.0,
+            )
+            .unwrap();
+
+        assert!(account.open_trades.is_empty());
+        assert_eq!(account.r_trades, 2);
+        assert_eq!(account.portfolio.ledger().trades().len(), 2);
+    }
     #[test]
     fn execution_config_requires_mode_and_defaults_live_guard_to_false() {
         let config = ExecutionConfig::parse("execution:\n  mode: live-test\n").unwrap();

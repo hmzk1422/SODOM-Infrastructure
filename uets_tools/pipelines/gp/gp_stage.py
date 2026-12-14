@@ -52,7 +52,8 @@ def fit_gp_features(df: pd.DataFrame, cfg: dict) -> GPFeatures:
     if not fs.names:
         raise ValueError("GP selected no features; relax gp.threshold / gp.gate")
     fs = enforce_correlation_screen(
-        fs, terminals, threshold=float(reserved["correlation_threshold"] or 0.5)
+        fs, terminals, threshold=float(reserved["correlation_threshold"] or 0.5),
+        min_valid=float(gp_cfg.get("min_valid", 0.8) or 0.0),
     )
     fs.normalization = {
         "normalization_window": reserved["normalization_window"] or 500,

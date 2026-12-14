@@ -90,6 +90,9 @@ class Strategy:
     #: ``sodom`` = generated into the SODOM state dir; ``uets`` = discovered in a
     #: UETS strategy folder (read-only here).
     origin: str = "sodom"
+    #: Strategy type declared by the bundle's own YAML (`type:` / `strategy.type`).
+    #: The research engine dispatches on this value.
+    engine_type: str = ""
 
     def to_public(self) -> dict[str, Any]:
         payload = asdict(self)
@@ -348,6 +351,11 @@ def _describe_discovered(runtime: str, folder: Path) -> Strategy:
     documents = [d for d in documents if d]
     head = documents[0] if documents else {}
     strategy_block = head.get("strategy") if isinstance(head.get("strategy"), dict) else {}
+    # The research engine dispatches on `--strategy <name>`; a bundle can also
+    # declare an explicit type. Either way it comes from the bundle's own files.
+    engine_type = str(
+        strategy_block.get("type") or head.get("type") or head.get("engine_type") or folder.name
+    ).lower()
 
     name = str(strategy_block.get("name") or head.get("name") or folder.name)
     version = str(strategy_block.get("version") or head.get("version") or "on-disk")
@@ -398,6 +406,7 @@ def _describe_discovered(runtime: str, folder: Path) -> Strategy:
         },
         content_hash=digest.hexdigest()[:16],
         origin="uets",
+        engine_type=engine_type,
     )
 
 

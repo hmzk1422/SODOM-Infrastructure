@@ -47,6 +47,7 @@ from .export import (
     export_regime_bundle,
     export_tb_onnx,
     latent_dir_name,
+    mark_model_ready,
     sha256_file,
     verify_regime_contract,
     write_json,

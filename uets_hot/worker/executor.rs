@@ -206,6 +206,21 @@ impl OrderExecutor {
         bid_price: Option<f64>,
         ask_price: Option<f64>,
     ) -> Result<Vec<Fill>, String> {
+        self.act_quantity(
+            symbol, decision, position, price, bid_price, ask_price, None,
+        )
+    }
+
+    pub(crate) fn act_quantity(
+        &mut self,
+        symbol: &str,
+        decision: Decision,
+        position: &mut Position,
+        price: f64,
+        bid_price: Option<f64>,
+        ask_price: Option<f64>,
+        quantity: Option<f64>,
+    ) -> Result<Vec<Fill>, String> {
         self.last_decision_to_order_ms = None;
         self.last_order_to_fill_ms = None;
         self.last_order_ack_rtt_ms = None;
@@ -218,16 +233,32 @@ impl OrderExecutor {
 
         let request = match decision {
             Decision::EnterLong | Decision::EnterShort => {
-                if *position != Position::Flat {
+                let target_position = if decision == Decision::EnterLong {
+                    Position::Long
+                } else {
+                    Position::Short
+                };
+                if *position != Position::Flat && *position != target_position {
                     return Ok(Vec::new());
                 }
-                let qty = quantity_for_capital(self.max_position_usd, price, self.min_order_size)
+                let qty = quantity
+                    .or_else(|| {
+                        quantity_for_capital(self.max_position_usd, price, self.min_order_size)
+                    })
                     .ok_or_else(|| {
-                    format!(
-                        "cannot size {symbol} order within ${} capital and minimum quantity {}",
-                        self.max_position_usd, self.min_order_size
-                    )
-                })?;
+                        format!(
+                            "cannot size {symbol} order within ${} capital and minimum quantity {}",
+                            self.max_position_usd, self.min_order_size
+                        )
+                    })?;
+                if !qty.is_finite()
+                    || qty < self.min_order_size
+                    || qty * price > self.max_position_usd * (1.0 + f64::EPSILON)
+                {
+                    return Err(format!(
+                        "requested {symbol} entry quantity {qty} exceeds the per-entry capital or minimum-size limit"
+                    ));
+                }
                 let side = if decision == Decision::EnterLong {
                     Side::Buy
                 } else {
@@ -251,12 +282,18 @@ impl OrderExecutor {
                 if *position == Position::Flat || self.quantity <= 0.0 {
                     return Ok(Vec::new());
                 }
+                let close_qty = quantity.unwrap_or(self.quantity).min(self.quantity);
+                if !close_qty.is_finite() || close_qty <= 0.0 {
+                    return Err(format!(
+                        "requested {symbol} exit quantity must be positive and finite"
+                    ));
+                }
                 let side = if *position == Position::Long {
                     Side::Sell
                 } else {
                     Side::Buy
                 };
-                OrderRequest::market(symbol, side, self.quantity)
+                OrderRequest::market(symbol, side, close_qty)
                     .reducing()
                     .with_client_order_id(client_id)
             }
@@ -277,10 +314,12 @@ impl OrderExecutor {
             })?;
             self.last_order_to_fill_ms = Some(order_submitted_at.elapsed().as_secs_f64() * 1_000.0);
             let filled_qty: f64 = fills.iter().map(|fill| fill.qty).sum();
-            if filled_qty <= 0.0 || !filled_qty.is_finite() {
+            if filled_qty <= 0.0 || !filled_qty.is_finite() || filled_qty > request.qty + 1e-9 {
                 return Err(format!(
-                    "order {} returned no valid fills",
-                    request.client_order_id.as_deref().unwrap_or("unknown")
+                    "order {} returned invalid filled quantity {} for requested quantity {}",
+                    request.client_order_id.as_deref().unwrap_or("unknown"),
+                    filled_qty,
+                    request.qty
                 ));
             }
             println!(
@@ -293,15 +332,18 @@ impl OrderExecutor {
                 fills.iter().map(|fill| fill.fee).sum::<f64>()
             );
             if matches!(decision, Decision::EnterLong | Decision::EnterShort) {
-                self.quantity = filled_qty;
+                self.quantity += filled_qty;
                 *position = if decision == Decision::EnterLong {
                     Position::Long
                 } else {
                     Position::Short
                 };
             } else {
-                self.quantity = 0.0;
-                *position = Position::Flat;
+                self.quantity = (self.quantity - filled_qty).max(0.0);
+                if self.quantity <= f64::EPSILON {
+                    self.quantity = 0.0;
+                    *position = Position::Flat;
+                }
             }
             Ok(fills)
         } else {
@@ -319,15 +361,18 @@ impl OrderExecutor {
             );
             self.last_order_to_fill_ms = Some(0.0);
             if matches!(decision, Decision::EnterLong | Decision::EnterShort) {
-                self.quantity = request.qty;
+                self.quantity += request.qty;
                 *position = if decision == Decision::EnterLong {
                     Position::Long
                 } else {
                     Position::Short
                 };
             } else {
-                self.quantity = 0.0;
-                *position = Position::Flat;
+                self.quantity = (self.quantity - request.qty).max(0.0);
+                if self.quantity <= f64::EPSILON {
+                    self.quantity = 0.0;
+                    *position = Position::Flat;
+                }
             }
             Ok(vec![fill])
         }

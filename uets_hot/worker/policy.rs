@@ -21,6 +21,16 @@ impl PersistedPolicyState {
     }
 }
 
+pub fn can_open_position(
+    open_positions: usize,
+    max_concurrent_positions: usize,
+    trades_this_hour: u32,
+    max_trades_per_hour: u32,
+) -> bool {
+    (max_concurrent_positions == 0 || open_positions < max_concurrent_positions)
+        && trades_this_hour < max_trades_per_hour
+}
+
 pub fn apply_execution_policy(
     decision: Decision,
     position: Position,
@@ -52,5 +62,20 @@ pub fn apply_execution_policy(
         Decision::Hold
     } else {
         decision
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn concurrency_cap_one_many_and_unbounded() {
+        assert!(can_open_position(0, 1, 0, 10));
+        assert!(!can_open_position(1, 1, 0, 10));
+        assert!(can_open_position(4, 5, 0, 10));
+        assert!(!can_open_position(5, 5, 0, 10));
+        assert!(can_open_position(100, 0, 0, 10));
+        assert!(!can_open_position(0, 0, 10, 10));
     }
 }

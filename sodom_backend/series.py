@@ -403,3 +403,175 @@ def depth_profile(symbol: str, window: Window, buckets: int = 120) -> dict[str, 
             for t, levels in sorted(snapshots.items())
         ],
     }
+
+# --------------------------------------------------------------------------- #
+# Generic parquet databases discovered under uets_db
+# --------------------------------------------------------------------------- #
+
+#: A database is any discovered parquet tree; these readers use the columns
+#: detected in its own parquet footer, so a newly added dataset works without
+#: any change here.
+
+
+def files_for_database(database, window: Window) -> list[Path]:
+    """Day files of a discovered database that intersect ``window``."""
+    import datetime as _dt
+
+    start_day = _dt.datetime.fromtimestamp(window.start_ms / 1000, tz=_dt.timezone.utc).date()
+    end_day = _dt.datetime.fromtimestamp(window.end_ms / 1000, tz=_dt.timezone.utc).date()
+    wanted: list[str] = []
+    cursor = start_day
+    while cursor <= end_day:
+        wanted.append(cursor.isoformat())
+        cursor += _dt.timedelta(days=1)
+    files: list[Path] = []
+    for day in wanted:
+        for path in database.day_files.get(day, []):
+            files.append(Path(path))
+    if files:
+        return files
+    # No date mapping (undated files): fall back to the samples it advertised.
+    return [Path(p) for p in list(database.day_files.get("", []))][:8]
+
+
+def _time_ms(array) -> "np.ndarray":
+    import pyarrow as _pa
+
+    if _pa.types.is_timestamp(array.type):
+        return (array.cast(_pa.int64()) // 1_000_000).to_numpy()
+    values = array.to_numpy(zero_copy_only=False)
+    values = values.astype("datetime64[ns]").astype("int64") if values.dtype.kind == "M" else values
+    values = np.asarray(values, dtype="int64")
+    # Magnitude heuristic: ns > us > ms.
+    peak = int(np.max(np.abs(values))) if values.size else 0
+    if peak > 10**17:
+        return values // 1_000_000
+    if peak > 10**14:
+        return values // 1_000
+    return values
+
+
+def candles_from_database(database, window: Window, interval_seconds: int) -> dict[str, Any]:
+    """OHLCV from any discovered parquet database with time+price+qty columns."""
+    if interval_seconds <= 0:
+        raise DataError("interval must be positive")
+    if not database.time_column or not database.price_column:
+        raise DataError(f"{database.rel} has no numeric time/price columns to build candles from")
+    files = files_for_database(database, window)
+    if not files:
+        raise DataError(f"no {database.rel} file covers {iso(window.start_ms)} .. {iso(window.end_ms)}")
+    columns = [database.time_column, database.price_column]
+    for optional in (database.qty_column, database.side_column, database.event_column):
+        if optional and optional not in columns:
+            columns.append(optional)
+    tables: list[pa.Table] = []
+    for path in files:
+        try:
+            table = pq.read_table(path, columns=columns)
+        except Exception as exc:
+            raise DataError(f"failed to read {path.name}: {exc}") from exc
+        if database.event_column and database.event_value:
+            # Event-tagged tables (merged trades + book + depth) carry nulls for
+            # every column the other event types own; keep the rows this
+            # database's price column actually belongs to.
+            table = table.filter(
+                pc.equal(table.column(database.event_column), pa.scalar(database.event_value))
+            )
+            if table.num_rows == 0:
+                continue
+        times = _time_ms(table.column(database.time_column))
+        mask = (times >= window.start_ms) & (times < window.end_ms)
+        if mask.any():
+            tables.append(table.filter(pa.array(mask)))
+    if not tables:
+        raise DataError(f"{database.rel} has no rows in this window")
+    table = pa.concat_tables(tables)
+    ts = _time_ms(table.column(database.time_column))
+    price = np.asarray(table.column(database.price_column).to_numpy(zero_copy_only=False), dtype=float)
+    finite = np.isfinite(price)
+    if not finite.all():
+        ts, price = ts[finite], price[finite]
+        table = table.filter(pa.array(finite))
+    if price.size == 0:
+        raise DataError(f"{database.rel} has no finite {database.price_column} rows in this window")
+    if database.qty_column:
+        qty = np.nan_to_num(
+            np.asarray(table.column(database.qty_column).to_numpy(zero_copy_only=False), dtype=float),
+            nan=0.0,
+        )
+    else:
+        qty = np.ones_like(price)
+    if database.side_column:
+        raw_side = table.column(database.side_column).to_numpy(zero_copy_only=False)
+        side_text = np.array([str(v).lower() for v in raw_side])
+        # `is_buyer_maker=True` means the seller aggressed, matching the live path.
+        sell_mask = np.isin(side_text, ["true", "1", "sell", "s", "ask"])
+    else:
+        sell_mask = np.zeros(len(ts), dtype=bool)
+
+    order = np.argsort(ts, kind="stable")
+    ts, price, qty, sell_mask = ts[order], price[order], qty[order], sell_mask[order]
+    if not np.isfinite(price).any():
+        raise DataError(f"{database.rel} has no finite prices in this window")
+    bucket = (ts // (interval_seconds * 1000)) * (interval_seconds * 1000)
+    unique, first_idx = np.unique(bucket, return_index=True)
+    last_idx = np.r_[first_idx[1:] - 1, bucket.size - 1]
+    bars = [
+        {
+            "t": int(unique[i]),
+            "o": float(price[first_idx[i]]),
+            "h": float(np.max(price[first_idx[i] : last_idx[i] + 1])),
+            "l": float(np.min(price[first_idx[i] : last_idx[i] + 1])),
+            "c": float(price[last_idx[i]]),
+            "v": float(np.sum(qty[first_idx[i] : last_idx[i] + 1])),
+            "buyV": float(np.sum(qty[first_idx[i] : last_idx[i] + 1][~sell_mask[first_idx[i] : last_idx[i] + 1]])),
+            "sellV": float(np.sum(qty[first_idx[i] : last_idx[i] + 1][sell_mask[first_idx[i] : last_idx[i] + 1]])),
+            "n": int(last_idx[i] - first_idx[i] + 1),
+        }
+        for i in range(unique.size)
+    ]
+    return {
+        "symbol": database.symbol or database.rel,
+        "source": database.rel,
+        "database_id": database.id,
+        "interval_seconds": interval_seconds,
+        "timezone": "UTC",
+        "aggressor": (
+            f"buyV/sellV split from {database.side_column}"
+            if database.side_column
+            else "no aggressor column in this database; all volume is reported as buyV"
+        ),
+        "columns": {
+            "time": database.time_column,
+            "price": database.price_column,
+            "qty": database.qty_column,
+            "side": database.side_column,
+        },
+        "window": {"start": int(window.start_ms), "end": int(window.end_ms)},
+        "bars": bars,
+    }
+
+
+def trades_from_database(database, window: Window, limit: int = 500) -> dict[str, Any]:
+    """Raw rows straight from a discovered database (no derived summary)."""
+    if not database.time_column:
+        raise DataError(f"{database.rel} has no time column")
+    files = files_for_database(database, window)
+    if not files:
+        raise DataError("no file covers that timestamp")
+    rows: list[dict[str, Any]] = []
+    for path in files:
+        table = pq.read_table(path)
+        times = _time_ms(table.column(database.time_column))
+        mask = (times >= window.start_ms) & (times < window.end_ms)
+        for row in table.filter(pa.array(mask)).slice(0, limit).to_pylist():
+            rows.append(row)
+        if len(rows) >= limit:
+            break
+    return {
+        "database_id": database.id,
+        "rel": database.rel,
+        "time_column": database.time_column,
+        "rows": rows[:limit],
+        "source_file": files[0].name,
+    }

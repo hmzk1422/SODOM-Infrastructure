@@ -370,10 +370,12 @@ def add_barrier_labels(df: pl.DataFrame, lookahead_seconds: int = LOOKAHEAD_SECO
                         barrier_mult: float = BARRIER_MULTIPLIER) -> pl.DataFrame:
     parts = []
     for _, g in df.sort("datetime").group_by("session_id", maintain_order=True):
-        # Bootstrap floor — matches PositionTracker.get_barrier_pct()'s
-        # `fallback = 0.001 * BARRIER_MULTIPLIER` branch.
+        # Match the Rust executor's 0.001 minimum volatility before scaling.
         g = g.with_columns(
-            pl.when(pl.col("bar_vol_std") > 0).then(pl.col("bar_vol_std")).otherwise(0.001).alias("_bvs")
+            pl.when(pl.col("bar_vol_std").is_finite() & (pl.col("bar_vol_std") > 0.001))
+            .then(pl.col("bar_vol_std"))
+            .otherwise(0.001)
+            .alias("_bvs")
         )
         g = g.with_columns([
             (pl.col("_bvs") * barrier_mult).alias("profit_barrier"),
@@ -1338,16 +1340,17 @@ if __name__ == "__main__":
         for t in thresholds_to_track:
             signal_indices = find_debounced_signals(trade_conf, t, HYSTERESIS_BUFFER)
 
-            non_overlapping_idx = []          # positions within X_test/test_idx
-            next_available_time = np.datetime64('1677-01-01')  # numpy datetime64 min-ish sentinel
-            lockout_enabled = LOCKOUT_SECONDS > 0
+            non_overlapping_idx = []
+            active_until = []
+            concurrency_cap = int(MAX_CONCURRENT_POSITIONS)
 
-            rejected_lockout = rejected_barrier = passed = 0
+            rejected_capacity = rejected_barrier = passed = 0
             for local_idx in signal_indices:
                 global_idx = test_idx[local_idx]
                 actual_global_time = datetimes[global_idx]
-                if lockout_enabled and actual_global_time < next_available_time:
-                    rejected_lockout += 1
+                active_until = [expiry for expiry in active_until if actual_global_time < expiry]
+                if concurrency_cap > 0 and len(active_until) >= concurrency_cap:
+                    rejected_capacity += 1
                     continue
                 row_barrier_pct = stop_barrier_arr[global_idx]
                 if not (MIN_BARRIER_PCT <= row_barrier_pct <= MAX_BARRIER_PCT):
@@ -1356,12 +1359,16 @@ if __name__ == "__main__":
                 passed += 1
 
                 non_overlapping_idx.append(global_idx)
-
-                if lockout_enabled:
+                if concurrency_cap > 0:
                     trade_duration_seconds = int(bars_to_exit_arr[global_idx]) + 1
-                    next_available_time = actual_global_time + np.timedelta64(trade_duration_seconds, 's')
+                    slot_cooldown_seconds = max(float(LOCKOUT_SECONDS), 0.0)
+                    active_until.append(
+                        actual_global_time
+                        + np.timedelta64(trade_duration_seconds, 's')
+                        + np.timedelta64(int(slot_cooldown_seconds * 1_000_000_000), 'ns')
+                    )
             print(f"t={t:.2f} fold={fold}: raw_crossings={len(signal_indices)} "
-            f"lockout_rejected={rejected_lockout} barrier_pct_rejected={rejected_barrier} passed={passed}")
+            f"capacity_rejected={rejected_capacity} barrier_pct_rejected={rejected_barrier} passed={passed}")
 
             num_trades = len(non_overlapping_idx)
 

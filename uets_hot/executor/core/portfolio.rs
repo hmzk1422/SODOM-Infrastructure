@@ -58,6 +58,14 @@ impl Portfolio {
         self.leverage
     }
 
+    pub fn set_leverage(&mut self, leverage: f64) -> Result<(), String> {
+        if !leverage.is_finite() || leverage <= 0.0 {
+            return Err(format!("leverage must be positive, got {leverage}"));
+        }
+        self.leverage = leverage;
+        Ok(())
+    }
+
     pub fn holdings(&self) -> &PositionBook {
         &self.holdings
     }
@@ -157,6 +165,15 @@ mod tests {
         assert!(Portfolio::new(1_000.0, 0.0).is_err());
         assert!(Portfolio::new(f64::NAN, 10.0).is_err());
         assert!(Portfolio::new(1_000.0, 10.0).is_ok());
+    }
+
+    #[test]
+    fn leverage_can_be_updated_after_recovery() {
+        let mut portfolio = Portfolio::new(1_000.0, 1.0).unwrap();
+        assert!(portfolio.set_leverage(10.0).is_ok());
+        assert_eq!(portfolio.leverage(), 10.0);
+        assert!(portfolio.set_leverage(0.0).is_err());
+        assert_eq!(portfolio.leverage(), 10.0);
     }
 
     #[test]

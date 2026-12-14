@@ -1,22 +1,22 @@
 {
   "schema_version": 1,
-  "created_utc": "2026-10-17T06:20:23Z",
+  "created_utc": "2026-12-13T19:59:26Z",
   "regime": {
     "model": "regime/encoder.onnx",
     "metadata": "regime/regime_metadata.json",
     "sha256": {
-      "encoder.onnx": "50307fd0492b9238d851f06f6ef250faee677d192f1729e1d2e236c0655b3796",
-      "regime_metadata.json": "3c7e94e87eddf733e5f52f8093189c2058e4561f99cc11158b04f60868504d2b"
+      "encoder.onnx": "d94dc34baac78f06b9e43902051af907ac82dcb8cd13fb4bd9e9cf1a464f6997",
+      "regime_metadata.json": "962739da871c0990e400a32f9705ccea1620ee8ae273ae63297616be83f5f806"
     }
   },
   "router": {
     "key": "latent_id",
     "experts": {
-      "latent_001": {
-        "dir": "latent_001",
-        "model": "latent_001/tb_regressor.onnx",
-        "gp_features": "latent_001/gp_features.json",
-        "metadata": "latent_001/metadata.json",
+      "latent_005": {
+        "dir": "latent_005",
+        "model": "latent_005/tb_regressor.onnx",
+        "gp_features": "latent_005/gp_features.json",
+        "metadata": "latent_005/metadata.json",
         "horizons": [
           "1s",
           "5s",
@@ -31,8 +31,8 @@
         ],
         "n_inputs": 20,
         "sha256": {
-          "gp_features.json": "6c78b4cca7d371d21007d0c87f946ea9e08acd83a4c58afc85337c4220d1d244",
-          "tb_regressor.onnx": "da5e396ea56d21b0b09682c3c5e6df87d117477a08dbcc9e7d3b666661b4b665"
+          "gp_features.json": "88d8798d16f13fca1363e664b3cc93a521126fd94d4720dd0e0d8b06fc1ceae4",
+          "tb_regressor.onnx": "74f21c331b93cd01c040c0104593a9a637877645f0eed9b7b5aa157d89491a61"
         }
       },
       "latent_004": {
@@ -54,15 +54,15 @@
         ],
         "n_inputs": 20,
         "sha256": {
-          "gp_features.json": "1d138cd9d9cda32a8f55659dacd3b4686fa598d0e162ee30f33a625421763d8c",
-          "tb_regressor.onnx": "76cc6a5b3af8c8b8570cf331e0300e829b5812f0855d36d3ba5369c3244f93f1"
+          "gp_features.json": "90ae0e69d3c4bd95a7312b624f26ad9a97a8832ec0927132044ee8efec0b3104",
+          "tb_regressor.onnx": "60f6ba9aa571605d0e1ee27856327567126819a894bed9e85f78375d89a9f499"
         }
       },
-      "latent_005": {
-        "dir": "latent_005",
-        "model": "latent_005/tb_regressor.onnx",
-        "gp_features": "latent_005/gp_features.json",
-        "metadata": "latent_005/metadata.json",
+      "latent_006": {
+        "dir": "latent_006",
+        "model": "latent_006/tb_regressor.onnx",
+        "gp_features": "latent_006/gp_features.json",
+        "metadata": "latent_006/metadata.json",
         "horizons": [
           "1s",
           "5s",
@@ -77,8 +77,77 @@
         ],
         "n_inputs": 20,
         "sha256": {
-          "gp_features.json": "0effe76b51b79e8355dad0ee2cdb0d116053bc0bc42e679c49930c83c154147a",
-          "tb_regressor.onnx": "71f7b29c59e52481a1e5a1013868a0ece854763978eb67f00923b2356800a2a9"
+          "gp_features.json": "10456adaab43afab928fbfa74766137a11841d24f33332ea29a10d6c75e6ed5f",
+          "tb_regressor.onnx": "764fedf1877de98a67fb6a740c1a547865bb105a33d97c7b0abac55ff52733e7"
+        }
+      },
+      "latent_003": {
+        "dir": "latent_003",
+        "model": "latent_003/tb_regressor.onnx",
+        "gp_features": "latent_003/gp_features.json",
+        "metadata": "latent_003/metadata.json",
+        "horizons": [
+          "1s",
+          "5s",
+          "10s",
+          "20s",
+          "40s",
+          "60s",
+          "2min",
+          "3min",
+          "4min",
+          "5min"
+        ],
+        "n_inputs": 20,
+        "sha256": {
+          "gp_features.json": "58639f12e08abc4ee44d6d1fe69ab85b94b6324d6f9143bf22c306f2df735c28",
+          "tb_regressor.onnx": "ce2462658e6916eb8d838ab49fc796f786bd607d6c1c762aab59b6fc01ffeaed"
+        }
+      },
+      "latent_001": {
+        "dir": "latent_001",
+        "model": "latent_001/tb_regressor.onnx",
+        "gp_features": "latent_001/gp_features.json",
+        "metadata": "latent_001/metadata.json",
+        "horizons": [
+          "1s",
+          "5s",
+          "10s",
+          "20s",
+          "40s",
+          "60s",
+          "2min",
+          "3min",
+          "4min",
+          "5min"
+        ],
+        "n_inputs": 20,
+        "sha256": {
+          "gp_features.json": "593dc3ec0baaa48f5de7e6cefb728f3d49e6b26648af7fc474455d96c4c9f2b4",
+          "tb_regressor.onnx": "a9eb1accf249b335bbc82f816b06eb0c055346efc606f544ff874aa4f1261f2b"
+        }
+      },
+      "latent_002": {
+        "dir": "latent_002",
+        "model": "latent_002/tb_regressor.onnx",
+        "gp_features": "latent_002/gp_features.json",
+        "metadata": "latent_002/metadata.json",
+        "horizons": [
+          "1s",
+          "5s",
+          "10s",
+          "20s",
+          "40s",
+          "60s",
+          "2min",
+          "3min",
+          "4min",
+          "5min"
+        ],
+        "n_inputs": 20,
+        "sha256": {
+          "gp_features.json": "1f67a61bbbf60bd599a4eab46cab19a26413a3344c4bf7fdfce0297a30006344",
+          "tb_regressor.onnx": "efb3d52af5529e023c38e37bee1969110b73d58a073efc1e11c6638d14409d49"
         }
       }
     },

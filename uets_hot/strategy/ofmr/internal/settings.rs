@@ -59,6 +59,10 @@ pub struct TradeSettings {
     pub label_horizon_seconds: u64,
     pub embargo_seconds: u64,
     pub lockout_seconds: f64,
+    /// Maximum open OFMR trades; zero disables the concurrency cap.
+    pub max_concurrent_positions: usize,
+    pub risk_pct_per_trade: f64,
+    pub max_leverage: f64,
     pub max_trades_per_hour: u32,
     pub rsi_filter_threshold: f64,
     pub min_barrier_pct: f64,
@@ -80,6 +84,9 @@ struct ResearchSettings {
     barrier_multiplier: Option<f64>,
     rr_ratio: Option<f64>,
     lockout_seconds: Option<f64>,
+    max_concurrent_positions: Option<usize>,
+    risk_pct_per_trade: Option<f64>,
+    max_leverage: Option<f64>,
     max_position_usd: Option<f64>,
     min_order_size: Option<f64>,
     max_trades_per_hour: Option<u32>,
@@ -125,6 +132,12 @@ impl ResearchSettings {
         assign!(self.barrier_multiplier, settings.trade.barrier_multiplier);
         assign!(self.rr_ratio, settings.trade.rr_ratio);
         assign!(self.lockout_seconds, settings.trade.lockout_seconds);
+        assign!(
+            self.max_concurrent_positions,
+            settings.trade.max_concurrent_positions
+        );
+        assign!(self.risk_pct_per_trade, settings.trade.risk_pct_per_trade);
+        assign!(self.max_leverage, settings.trade.max_leverage);
         assign!(self.max_position_usd, settings.trade.max_position_usd);
         assign!(self.min_order_size, settings.trade.min_order_size);
         assign!(self.max_trades_per_hour, settings.trade.max_trades_per_hour);
@@ -188,6 +201,9 @@ impl Default for TradeSettings {
             min_order_size: 0.001,
             max_hold_seconds: 300,
             lockout_seconds: 1000.0,
+            max_concurrent_positions: 1,
+            risk_pct_per_trade: 0.002,
+            max_leverage: 100.0,
             label_horizon_seconds: 6000,
             embargo_seconds: 6000,
             max_trades_per_hour: 300,
@@ -363,6 +379,15 @@ impl Settings {
         if !self.trade.lockout_seconds.is_finite() || self.trade.lockout_seconds < 0.0 {
             return Err("trade.lockout_seconds must be finite and >= 0".into());
         }
+        if !self.trade.risk_pct_per_trade.is_finite()
+            || !(0.0..=1.0).contains(&self.trade.risk_pct_per_trade)
+            || self.trade.risk_pct_per_trade == 0.0
+        {
+            return Err("trade.risk_pct_per_trade must be finite and in (0, 1]".into());
+        }
+        if !self.trade.max_leverage.is_finite() || self.trade.max_leverage <= 0.0 {
+            return Err("trade.max_leverage must be positive and finite".into());
+        }
         if self.trade.max_trades_per_hour == 0 {
             return Err("trade.max_trades_per_hour must be > 0".into());
         }
@@ -392,11 +417,14 @@ mod tests {
     #[test]
     fn ofmr_yaml_contains_loadable_settings() {
         let settings: Settings = serde_yaml::from_str(include_str!("../trade.yaml")).unwrap();
-        assert!(!settings.preset);
+        assert!(settings.preset);
         settings.validate().unwrap();
         assert_eq!(settings.model.threshold, 0.25);
         assert_eq!(settings.trade.max_position_usd, 10_000.0);
         assert_eq!(settings.trade.lockout_seconds, 10.0);
+        assert_eq!(settings.trade.max_concurrent_positions, 1);
+        assert_eq!(settings.trade.risk_pct_per_trade, 0.002);
+        assert_eq!(settings.trade.max_leverage, 100.0);
         assert_eq!(settings.trade.barrier_multiplier, 0.3);
         assert_eq!(settings.feature.ltf_timeframe_secs, 1);
     }
@@ -429,19 +457,26 @@ trade:
   min_order_size: 0.001
   max_hold_seconds: 300
   lockout_seconds: 45.0
+  max_concurrent_positions: 5
+  risk_pct_per_trade: 0.01
+  max_leverage: 25.0
   max_trades_per_hour: 300
 "#;
         let mut settings: Settings = serde_yaml::from_str(yaml).unwrap();
         assert!(!settings.preset);
         if settings.preset {
-            let research: ResearchSettings =
-                serde_yaml::from_str(include_str!("../../../../uets_cold/strategy/ofmr/trade.yaml"))
-                    .unwrap();
+            let research: ResearchSettings = serde_yaml::from_str(include_str!(
+                "../../../../uets_cold/strategy/ofmr/trade.yaml"
+            ))
+            .unwrap();
             research.apply(&mut settings);
         }
         assert_eq!(settings.model.threshold, 0.35);
         assert_eq!(settings.trade.max_position_usd, 50_000.0);
         assert_eq!(settings.trade.lockout_seconds, 45.0);
+        assert_eq!(settings.trade.max_concurrent_positions, 5);
+        assert_eq!(settings.trade.risk_pct_per_trade, 0.01);
+        assert_eq!(settings.trade.max_leverage, 25.0);
     }
 
     #[test]
@@ -449,6 +484,14 @@ trade:
         let settings: Settings = serde_yaml::from_str("preset: true").unwrap();
         assert!(settings.preset);
         assert!(serde_yaml::from_str::<Settings>("original: true").is_err());
+    }
+
+    #[test]
+    fn zero_concurrent_position_limit_means_unbounded() {
+        let settings: Settings =
+            serde_yaml::from_str("trade:\n  max_concurrent_positions: 0\n").unwrap();
+        settings.validate().unwrap();
+        assert_eq!(settings.trade.max_concurrent_positions, 0);
     }
 
     #[test]

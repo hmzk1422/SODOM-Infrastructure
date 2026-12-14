@@ -1,0 +1,21 @@
+{
+  "id": "20261214_091340_d3f84b",
+  "identity": "example_strategy@btcusdt",
+  "strategy": "example_strategy",
+  "selector": "playback",
+  "mode": "playback",
+  "asset": "btcusdt",
+  "argv": [
+    "C:\\Users\\Himaska\\Documents\\Projects\\Business_Projects\\intraday-momentum-composite\\uets_hot\\target\\debug\\dev_test.exe",
+    "run",
+    "example_strategy@btcusdt"
+  ],
+  "execution_config": "C:\\Users\\Himaska\\Documents\\Projects\\Business_Projects\\intraday-momentum-composite\\sodom_backend\\.state\\uets_commands\\execution_playback.yaml",
+  "replay_path": null,
+  "log_path": "C:\\Users\\Himaska\\Documents\\Projects\\Business_Projects\\intraday-momentum-composite\\sodom_backend\\.state\\uets_commands\\20261214_091340_d3f84b.log",
+  "pid": 53544,
+  "status": "cancelled",
+  "started_at": "2026-12-14T09:13:40.222495+00:00",
+  "finished_at": "2026-12-14T09:17:09.308899+00:00",
+  "exit_code": null
+}

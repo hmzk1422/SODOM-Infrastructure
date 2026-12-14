@@ -38,10 +38,12 @@ class VectorQuantizer(nn.Module):
 
     Anti-collapse: the codebook is seeded from real encoder outputs on the first
     training batch, and codes whose smoothed usage falls below ``dead_threshold``
-    are re-seeded from random encoder outputs (standard VQ-VAE dead-code restart).
+    times the uniform share (``1 / num_codes``) are re-seeded from random encoder
+    outputs (standard VQ-VAE dead-code restart).  ``dead_threshold`` is therefore a
+    RELATIVE floor: 0.5 means "used less than half as often as an even split".
     """
 
-    def __init__(self, num_codes: int, dim: int, commitment: float = 0.25, dead_threshold: float = 0.01,
+    def __init__(self, num_codes: int, dim: int, commitment: float = 0.25, dead_threshold: float = 0.5,
                  usage_decay: float = 0.99):
         super().__init__()
         self.codebook = nn.Embedding(num_codes, dim)
@@ -72,7 +74,7 @@ class VectorQuantizer(nn.Module):
         if self.training:
             with torch.no_grad():
                 self.usage.mul_(self.usage_decay).add_((1.0 - self.usage_decay) * usage)
-                dead = self.usage < self.dead_threshold / self.num_codes
+                dead = self.usage < (self.dead_threshold / self.num_codes)
                 if dead.any():
                     self._reseed(flat.detach(), dead)
                     self.usage[dead] = 1.0 / self.num_codes
@@ -102,7 +104,7 @@ class VQVAENet(nn.Module):
     def __init__(self, n_features: int, window: int, embedding_dim: int = 16,
                  num_codes: int = 64, hidden: int = 64, commitment: float = 0.25,
                  pooling: str = "mean", usage_decay: float = 0.99,
-                 dead_threshold: float = 0.01):
+                 dead_threshold: float = 0.5):
         super().__init__()
         self.window = window
         if pooling not in ("mean", "histogram", "mean_std"):

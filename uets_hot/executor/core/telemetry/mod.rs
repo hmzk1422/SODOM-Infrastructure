@@ -9,6 +9,10 @@
 //!   [`TelemetrySnapshot`] — the immutable reading of them a reporter takes.
 //! * [`latency`] — [`latency::LatencyTracker`]: event time vs local arrival,
 //!   as min/max/mean/last over the run.
+//! * [`queue`] — [`queue::LockFreeQueue`]: the bounded lock-free hand-off queue
+//!   between the hot path and the telemetry writer thread.
+//! * [`writer`] — [`writer::TelemetryWriter`]: the dedicated telemetry writer
+//!   thread that drains the lock-free queue into RocksDB.
 //! * [`skew`] — [`skew::ClockSkew`]: our clock minus the venue's clock, signed,
 //!   with a worst-observed magnitude and an `exceeds` alarm.
 //! * [`write_json_atomic`] plus the escaping helpers, used here and by
@@ -21,10 +25,14 @@
 //! JSON, and both are reachable from an equity curve.
 
 pub mod latency;
+pub mod queue;
 pub mod skew;
+pub mod writer;
 
 pub use latency::{LatencySnapshot, LatencyTracker};
+pub use queue::LockFreeQueue;
 pub use skew::{ClockSkew, ClockSkewSnapshot};
+pub use writer::TelemetryWriter;
 
 use std::fmt::Write as _;
 use std::fs;

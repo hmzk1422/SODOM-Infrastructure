@@ -475,8 +475,8 @@ def _ofmr_walk_forward_metrics(
 
     OFMR cannot be approximated from close-to-close momentum: its trained model
     consumes order-book and trade features. The Rust adapter is the same
-    strategy implementation used by the live runner and emits its out-of-sample
-    fold decisions for the Python reporting/equity-path layer.
+    strategy implementation used by the live runner and reports the finished
+    per-fold metrics for the Python reporting layer.
     """
     settings = playback.get(source, {})
     if not isinstance(settings, dict):
@@ -564,42 +564,94 @@ def _ofmr_walk_forward_metrics(
             )
         output.seek(0)
         rows = [json.loads(line) for line in output if line.strip()]
-        required = {"fold", "timestamp_ms", "price", "position", "risk_fraction"}
-        if not rows or any(not required.issubset(row) for row in rows):
-            raise ValueError(f"Rust OFMR playback omitted JSONL fields: {sorted(required)}")
-        if timeline_out is not None:
-            # The engine's own per-bar timeline, persisted next to the results
-            # so the chart can replay it instead of only showing aggregates.
-            timeline_out.extend(rows)
+        bar_fields = {"fold", "timestamp_ms", "price", "position", "risk_fraction"}
+        metric_fields = {
+            "fold", "cumulative_return", "expectancy_per_trade",
+            "max_drawdown", "sortino", "trades",
+        }
+        bar_rows = [row for row in rows if bar_fields.issubset(row)]
+        metric_rows = [row for row in rows if metric_fields.issubset(row)]
         metrics: list[PathMetrics] = []
-        current_fold: str | None = None
-        fold_prices: list[float] = []
-        fold_positions: list[float] = []
-        fold_risk: list[float] = []
+        if metric_rows:
+            # The hot engine reports finished per-fold metrics, including the
+            # realized equity path and per-trade R returns. The per-bar rows
+            # feed the replayable timeline below.
+            if timeline_out is not None and bar_rows:
+                timeline_out.extend(bar_rows)
+            metric_rows.sort(key=lambda row: int(row["fold"]))
+            for row in metric_rows:
+                try:
+                    equity_path = tuple(float(value) for value in row.get("equity_path") or ())
+                    trade_returns = tuple(
+                        float(value) for value in row.get("trade_returns") or ()
+                    )
+                    metric = PathMetrics(
+                        cumulative_return=float(row["cumulative_return"]),
+                        expectancy_per_trade=float(row["expectancy_per_trade"]),
+                        max_drawdown=float(row["max_drawdown"]),
+                        sortino=float(row["sortino"]),
+                        trades=int(row["trades"]),
+                        equity_path=equity_path,
+                        trade_returns=trade_returns,
+                    )
+                except (TypeError, ValueError) as error:
+                    raise ValueError(
+                        f"Rust OFMR playback returned an invalid fold metric row: {row}"
+                    ) from error
+                if not all(
+                    np.isfinite(value)
+                    for value in (
+                        metric.cumulative_return,
+                        metric.expectancy_per_trade,
+                        metric.max_drawdown,
+                        metric.sortino,
+                        *metric.equity_path,
+                        *metric.trade_returns,
+                    )
+                ):
+                    raise ValueError(
+                        f"Rust OFMR playback returned a non-finite fold metric: {row}"
+                    )
+                metrics.append(metric)
+        elif bar_rows:
+            # Per-bar-only engine output: derive metrics from the bar decisions.
+            if timeline_out is not None:
+                # The engine's own per-bar timeline, persisted next to the results
+                # so the chart can replay it instead of only showing aggregates.
+                timeline_out.extend(bar_rows)
+            current_fold: str | None = None
+            fold_prices: list[float] = []
+            fold_positions: list[float] = []
+            fold_risk: list[float] = []
 
-        def finish_fold() -> None:
-            if current_fold is None:
-                return
-            if len(fold_prices) < 3:
-                raise ValueError(f"OFMR fold {current_fold} has fewer than three OOS bars")
-            metrics.append(_run_one_path(
-                np.asarray(fold_prices, dtype=np.float64)[:, None], playback,
-                np.asarray(fold_positions, dtype=np.float64)[:, None],
-                np.asarray(fold_risk, dtype=np.float64)[:, None], capture_path=True,
-            ))
+            def finish_fold() -> None:
+                if current_fold is None:
+                    return
+                if len(fold_prices) < 3:
+                    raise ValueError(f"OFMR fold {current_fold} has fewer than three OOS bars")
+                metrics.append(_run_one_path(
+                    np.asarray(fold_prices, dtype=np.float64)[:, None], playback,
+                    np.asarray(fold_positions, dtype=np.float64)[:, None],
+                    np.asarray(fold_risk, dtype=np.float64)[:, None], capture_path=True,
+                ))
 
-        for row in rows:
-            fold = str(row["fold"])
-            if current_fold is not None and fold != current_fold:
-                finish_fold()
-                fold_prices.clear()
-                fold_positions.clear()
-                fold_risk.clear()
-            current_fold = fold
-            fold_prices.append(float(row["price"]))
-            fold_positions.append(float(row["position"]))
-            fold_risk.append(float(row["risk_fraction"]))
-        finish_fold()
+            for row in bar_rows:
+                fold = str(row["fold"])
+                if current_fold is not None and fold != current_fold:
+                    finish_fold()
+                    fold_prices.clear()
+                    fold_positions.clear()
+                    fold_risk.clear()
+                current_fold = fold
+                fold_prices.append(float(row["price"]))
+                fold_positions.append(float(row["position"]))
+                fold_risk.append(float(row["risk_fraction"]))
+            finish_fold()
+        else:
+            raise ValueError(
+                "Rust OFMR playback omitted JSONL fields: "
+                f"{sorted(bar_fields)} or {sorted(metric_fields)}"
+            )
     if not metrics:
         raise ValueError(
             "OFMR fold catalog has no test rows in the selected CryptoL2 data; "
@@ -1664,6 +1716,7 @@ def _run_one_path(
             if capture_path
             else ()
         ),
+        trade_returns=tuple(float(value) for value in trade_returns),
     )
 
 

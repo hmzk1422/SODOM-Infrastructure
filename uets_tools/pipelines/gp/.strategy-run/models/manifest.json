@@ -1,0 +1,183 @@
+{
+  "schema_version": 1,
+  "created_utc": "2026-12-14T20:27:14Z",
+  "regime": {
+    "model": "regime/encoder.onnx",
+    "metadata": "regime/regime_metadata.json",
+    "sha256": {
+      "encoder.onnx": "d477d492e0bd0b8f84467e6a18a607844f311cebfaa17df8626aa325c446c1e5",
+      "regime_metadata.json": "34edb4e611295ac1768e54886643279e09be85bb3769a36ba69a834aedb08bfb"
+    }
+  },
+  "router": {
+    "key": "latent_id",
+    "experts": {
+      "latent_001": {
+        "dir": "latent_001",
+        "model": "latent_001/tb_regressor.onnx",
+        "gp_features": "latent_001/gp_features.json",
+        "metadata": "latent_001/metadata.json",
+        "horizons": [
+          "1s",
+          "5s",
+          "10s",
+          "20s",
+          "40s",
+          "60s",
+          "2min",
+          "3min",
+          "4min",
+          "5min"
+        ],
+        "n_inputs": 20,
+        "sha256": {
+          "gp_features.json": "89c4821fa94618c09a71320af492ddd7d73a3892843fd5ac16a3bec491a6142b",
+          "tb_regressor.onnx": "4a67631c07bae172e5c101bf5b5ae8f407d0e8a31fa7835b2bf9770c6b0a4319"
+        }
+      },
+      "latent_003": {
+        "dir": "latent_003",
+        "model": "latent_003/tb_regressor.onnx",
+        "gp_features": "latent_003/gp_features.json",
+        "metadata": "latent_003/metadata.json",
+        "horizons": [
+          "1s",
+          "5s",
+          "10s",
+          "20s",
+          "40s",
+          "60s",
+          "2min",
+          "3min",
+          "4min",
+          "5min"
+        ],
+        "n_inputs": 20,
+        "sha256": {
+          "gp_features.json": "ac312f15829eca128c431c92a5c50dbea1f97d25c7baeb992de42d6ec299b8f8",
+          "tb_regressor.onnx": "18f3965a75af148bd91d820da310d80a075db0a667f80b93b1a3a7dfd95ba7c7"
+        }
+      },
+      "latent_004": {
+        "dir": "latent_004",
+        "model": "latent_004/tb_regressor.onnx",
+        "gp_features": "latent_004/gp_features.json",
+        "metadata": "latent_004/metadata.json",
+        "horizons": [
+          "1s",
+          "5s",
+          "10s",
+          "20s",
+          "40s",
+          "60s",
+          "2min",
+          "3min",
+          "4min",
+          "5min"
+        ],
+        "n_inputs": 20,
+        "sha256": {
+          "gp_features.json": "2ad7ddb1670290c89257f25a257f2a363193a229d054191e8f9581588f8361b9",
+          "tb_regressor.onnx": "f183a3a88951f8bd003af2beb48e37dacf19fd086d3ec852921781e4f203676d"
+        }
+      },
+      "latent_006": {
+        "dir": "latent_006",
+        "model": "latent_006/tb_regressor.onnx",
+        "gp_features": "latent_006/gp_features.json",
+        "metadata": "latent_006/metadata.json",
+        "horizons": [
+          "1s",
+          "5s",
+          "10s",
+          "20s",
+          "40s",
+          "60s",
+          "2min",
+          "3min",
+          "4min",
+          "5min"
+        ],
+        "n_inputs": 20,
+        "sha256": {
+          "gp_features.json": "fed205f76f13886ed845e8a6b14e21449fef7d7d4c3b49c1993f2ec1c03b5c74",
+          "tb_regressor.onnx": "38d8a714a86a521c9911b240a8c5b359496a6f5bb74a712c8bd7eb74202264a8"
+        }
+      },
+      "latent_002": {
+        "dir": "latent_002",
+        "model": "latent_002/tb_regressor.onnx",
+        "gp_features": "latent_002/gp_features.json",
+        "metadata": "latent_002/metadata.json",
+        "horizons": [
+          "1s",
+          "5s",
+          "10s",
+          "20s",
+          "40s",
+          "60s",
+          "2min",
+          "3min",
+          "4min",
+          "5min"
+        ],
+        "n_inputs": 20,
+        "sha256": {
+          "gp_features.json": "a84fb8a91550f30053d4da4b87d3662c9f44f70b4e3f210f6a80a3157fa86401",
+          "tb_regressor.onnx": "8f2934b139b2f6f675350285aad006b97097a4a2371b6e93349a3d60b6700477"
+        }
+      },
+      "latent_005": {
+        "dir": "latent_005",
+        "model": "latent_005/tb_regressor.onnx",
+        "gp_features": "latent_005/gp_features.json",
+        "metadata": "latent_005/metadata.json",
+        "horizons": [
+          "1s",
+          "5s",
+          "10s",
+          "20s",
+          "40s",
+          "60s",
+          "2min",
+          "3min",
+          "4min",
+          "5min"
+        ],
+        "n_inputs": 20,
+        "sha256": {
+          "gp_features.json": "b34b19af284d15ac177f366a57c2cabe8784107ffb11e1bd5d31c6aa4f510334",
+          "tb_regressor.onnx": "66825e63534adc60623dd149f58a93086fe1a8bc5ac8b4d747764503c26905e3"
+        }
+      }
+    },
+    "unrouted_policy": "no_trade"
+  },
+  "config": {
+    "horizons": [
+      "1s",
+      "5s",
+      "10s",
+      "20s",
+      "40s",
+      "60s",
+      "2min",
+      "3min",
+      "4min",
+      "5min"
+    ],
+    "tb": {
+      "price_col": "price_close",
+      "high_col": null,
+      "low_col": null,
+      "side": 1,
+      "horizon": 30,
+      "rr_window": 60,
+      "rr_col": null,
+      "barrier_size": 1.0,
+      "tp_size": 1.0,
+      "timestamp_col": null,
+      "train_fraction": 0.999999999
+    }
+  }
+}

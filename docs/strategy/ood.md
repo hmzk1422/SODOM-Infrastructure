@@ -100,3 +100,27 @@ The active expert $M^*$ is selected via:$$M^* = \arg\max_{k \in \{1, \dots, \ver
 
 
 ## 3. Findings & Discovery
+There was no conclusive evidence that the regime specialists outperform a
+single global ridge model. In
+[regime_report.txt](../../uets_cold/eda/ood_2/regime_report.txt), specialist
+models improved only 41.9% of 8,240 regime/horizon observations versus the
+global MAE baseline. The sample-weighted average specialist skill was
+`-0.0019`, meaning the specialists were about 0.19% worse than the global
+model overall. By horizon, the weighted result remained slightly negative:
+approximately `-0.31%` at 1 step and `-0.12%` at 5 steps.
+
+The differences were concentrated and unstable. K-means routing was closer to
+the global baseline (`ts2vec` 42.2%, `tcn` 46.5%, `vq-vae` 44.3% positive
+cases), while HDBSCAN routing performed worse (`ts2vec` 32.3%, `tcn` 41.6%,
+`vq-vae` 26.0%). The HDBSCAN result also contains very large negative skill
+values in sparse regimes, so the test is sensitive to regime sample count and
+routing quality rather than showing a stable specialist advantage.
+
+These are MAE results for next-step cumulative log-return forecasts, not
+execution PnL. A lower forecast error does not prove that an expert produces
+better entries, exits, sizing or risk-adjusted returns. For live trading, the
+negative but small aggregate specialist gap is not strong enough to justify
+routing solely for forecast accuracy; experts would need to be tested in the
+real UETS execution loop against fills, slippage, costs, barriers, position
+limits and out-of-sample regime abstention. The present result supports keeping
+the global model as the control and treating specialist routing as experimental.

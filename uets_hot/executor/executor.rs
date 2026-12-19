@@ -1207,108 +1207,6 @@ struct ManagedInstance {
     healthy_since: Option<std::time::Instant>,
 }
 
-/// Telemetry hand-off queue depth. Telemetry is one record per second, so this
-/// is minutes of slack; when it is ever full the newest sample is dropped and
-/// counted rather than blocking the TUI.
-#[cfg(unix)]
-const TELEMETRY_QUEUE: usize = 256;
-
-/// Owns the telemetry database on a dedicated thread.
-///
-/// The TUI snapshot path only does a non-blocking `try_send`. Writing, the UTC
-/// day rollover (pre-open, carry-forward, flush/close of the previous day) and the
-/// final flush all happen on the writer thread.
-#[cfg(unix)]
-struct TelemetryWriter {
-    tx: Option<std::sync::mpsc::SyncSender<uets_db::TelemetryRecord>>,
-    thread: Option<std::thread::JoinHandle<()>>,
-}
-
-#[cfg(unix)]
-impl TelemetryWriter {
-    fn start(live_db_root: &std::path::Path, session_id: &str) -> Result<Self, String> {
-        let rolling = uets_db::partition::RollingDb::<UetsDb>::open(
-            live_db_root,
-            DbKind::Telemetry,
-            session_id,
-            partition::unix_now(),
-        )
-        .map_err(|error| format!("open telemetry store: {error}"))?;
-        let (tx, rx) = std::sync::mpsc::sync_channel(TELEMETRY_QUEUE);
-        let thread = std::thread::Builder::new()
-            .name("uets-telemetry".into())
-            .spawn(move || telemetry_writer_loop(rolling, rx))
-            .map_err(|error| format!("spawn telemetry writer: {error}"))?;
-        Ok(Self {
-            tx: Some(tx),
-            thread: Some(thread),
-        })
-    }
-
-    /// Queue a sample without ever waiting on disk.
-    fn submit(&self, record: uets_db::TelemetryRecord) {
-        use std::sync::mpsc::TrySendError;
-        let Some(tx) = self.tx.as_ref() else {
-            return;
-        };
-        match tx.try_send(record) {
-            Ok(()) => {}
-            Err(TrySendError::Full(_)) => {
-                eprintln!("[live_db] telemetry queue full; sample dropped");
-            }
-            Err(TrySendError::Disconnected(_)) => {
-                eprintln!("[live_db] telemetry writer stopped; sample dropped");
-            }
-        }
-    }
-
-    /// Close the queue, let the writer drain and flush, and join it.
-    fn shutdown(mut self) {
-        self.tx.take();
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
-    }
-}
-
-#[cfg(unix)]
-fn telemetry_roll(rolling: &mut uets_db::partition::RollingDb<UetsDb>) {
-    match rolling.tick(partition::unix_now()) {
-        Ok(Some(rollover)) => eprintln!(
-            "[live_db] telemetry rolled {} -> {} (previous handle closed: {})",
-            rollover.from, rollover.to, rollover.previous_handle_closed
-        ),
-        Ok(None) => {}
-        Err(error) => eprintln!(
-            "[live_db] telemetry daily rollover failed ({error}); continuing on the previous day, will retry"
-        ),
-    }
-}
-
-#[cfg(unix)]
-fn telemetry_writer_loop(
-    mut rolling: uets_db::partition::RollingDb<UetsDb>,
-    rx: std::sync::mpsc::Receiver<uets_db::TelemetryRecord>,
-) {
-    use std::sync::mpsc::RecvTimeoutError;
-    loop {
-        match rx.recv_timeout(std::time::Duration::from_secs(1)) {
-            Ok(record) => {
-                telemetry_roll(&mut rolling);
-                if let Err(error) = rolling.current().write_telemetry(&record) {
-                    eprintln!("[live_db] telemetry write failed: {error}");
-                }
-            }
-            // Keep ticking while idle so the next day is pre-opened and swapped on time.
-            Err(RecvTimeoutError::Timeout) => telemetry_roll(&mut rolling),
-            Err(RecvTimeoutError::Disconnected) => break,
-        }
-    }
-    if let Err(error) = rolling.current().flush() {
-        eprintln!("[live_db] telemetry flush failed: {error}");
-    }
-}
-
 #[cfg(unix)]
 struct LiveDashboard {
     snapshots: uets_gui::SocketSnapshotSource,
@@ -1318,7 +1216,7 @@ struct LiveDashboard {
     log_dir: PathBuf,
     live_db_root: PathBuf,
     session_id: String,
-    telemetry: Option<TelemetryWriter>,
+    telemetry: Option<uets::core::telemetry::TelemetryWriter>,
     control_dir: PathBuf,
     active_file: PathBuf,
     instance_state_file: PathBuf,
@@ -1877,7 +1775,7 @@ impl uets_gui::SnapshotSource for LiveDashboard {
                 latency_observations,
                 connections,
             };
-            // Non-blocking hand-off to the telemetry writer thread (never waits on disk).
+            // Lock-free hand-off to the telemetry writer thread (never waits on a lock or disk).
             if let Some(writer) = self.telemetry.as_ref() {
                 writer.submit(record);
             }
@@ -1887,7 +1785,8 @@ impl uets_gui::SnapshotSource for LiveDashboard {
     }
 
     fn startup(&mut self) -> Result<(), String> {
-        let telemetry = TelemetryWriter::start(&self.live_db_root, &self.session_id)?;
+        let telemetry =
+            uets::core::telemetry::TelemetryWriter::start(&self.live_db_root, &self.session_id)?;
         eprintln!(
             "[live_db] telemetry session={} store={}",
             self.session_id,

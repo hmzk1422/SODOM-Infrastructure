@@ -54,6 +54,13 @@ changing input ordering, barriers, decision thresholds, or state recovery.
 Python/Rust similarity is a testable implementation property; it does not
 establish matching exchange fills or positive out-of-sample expectancy.
 
+## Results and Findings
+<img src = "../img/Screenshot 2026-08-16 125542.png">
+Purged WF result (approximately Aug 2025–Jul 2026; dates unverified).
+<img src = "../img/Screenshot 2026-08-17 084148.png">
+Monte Caro (20k iterations)
+
+
 ## Current limitations to keep visible
 
 - The checked-in direction is long-only; a long-only result is sensitive to

@@ -1243,17 +1243,21 @@ if __name__ == "__main__":
             clf.fit(X_train, y_train)
 
         # --- Export this fold's model + OOS test window (see STEP 6a) ---
-        # (skipped in frozen mode: there is no per-fold model to export)
+        # Frozen mode reuses the production model for every fold, so point
+        # each catalog entry at that model instead of exporting a copy.
         try:
             if TRAIN_MODE == "frozen":
-                raise StopIteration
-            mdl_path = os.path.join(wf_dir, f"fold_{fold:03d}.txt")
-            clf.booster_.save_model(mdl_path)
+                mdl_path = os.path.abspath(FROZEN_MODEL_PATH)
+                model_ref = os.path.relpath(mdl_path, wf_dir).replace("\\", "/")
+            else:
+                mdl_path = os.path.join(wf_dir, f"fold_{fold:03d}.txt")
+                clf.booster_.save_model(mdl_path)
+                model_ref = os.path.basename(mdl_path)
             ms0 = int(datetimes[test_idx[0]].astype("datetime64[s]").astype(np.int64)) * 1000
             ms1 = int(datetimes[test_idx[-1]].astype("datetime64[s]").astype(np.int64)) * 1000
             wf_catalog["models"].append({
                 "fold": int(fold),
-                "model": os.path.basename(mdl_path),
+                "model": model_ref,
                 "test_start_ms": ms0,
                 "test_end_ms": ms1,
                 "train_rows": int(len(train_idx)),
@@ -1261,8 +1265,6 @@ if __name__ == "__main__":
             })
             with open(os.path.join(wf_dir, "catalog.json"), "w", encoding="utf-8") as fh:
                 json.dump(wf_catalog, fh, indent=2)
-        except StopIteration:
-            pass
         except Exception as _wf_err:
             print(f"Fold {fold:02d} | WF model export failed: {_wf_err}")
 

@@ -10,6 +10,8 @@ import pandas as pd
 
 import gpcore  # built from gpcore/ with `maturin build --release`
 
+from .gp_guards import fit_row_count, informative_fraction_columns
+
 def prepare_terminals(frame: pd.DataFrame, input_columns=None, normalization_window: int = 500,
                       normalization_min_periods: int = 50, clip_z: float = 8.0) -> pd.DataFrame:
     """Convert selected numeric source columns to causal normalized GP terminals in Rust."""
@@ -98,6 +100,8 @@ def enforce_correlation_screen(
     threshold: float = 0.5,
     verify_rows: int | None = None,
     min_valid: float = 0.0,
+    fit_rows: int | float | None = None,
+    min_informative: float = 0.0,
 ) -> GPFeatureSet:
     """Apply the all-rows finite-coverage screen, then exact Rust correlation screens.
 
@@ -107,30 +111,51 @@ def enforce_correlation_screen(
     of the evaluation period -- e.g. a ratio whose denominator is zero whenever a
     sparse flow feature is flat.  Such formulas are dropped here instead of being
     written into the library, where they used to poison every downstream row.
+
+    ``fit_rows`` (same meaning as in ``search_features``) restricts EVERY statistic computed here
+    -- finite coverage, informative coverage and both correlation screens -- to the leading fit
+    window, so the evaluation period cannot influence which features are kept.  Features are still
+    evaluated on all rows by the caller afterwards.  ``None`` keeps the old all-rows behaviour.
+
+    ``min_informative`` is the minimum fraction of rows on which a formula is finite AND not
+    parked on its single most common value.  Protected division turns an undefined ratio into
+    0.0, which is finite, so ``min_valid`` alone cannot see a formula that is 0.0 on 97% of rows.
     """
     if not 0.0 < threshold <= 1.0:
         raise ValueError("correlation_threshold must be in (0, 1]")
     if not 0.0 <= min_valid <= 1.0:
         raise ValueError("min_valid must be in [0, 1]")
+    if not 0.0 <= min_informative <= 1.0:
+        raise ValueError("min_informative must be in [0, 1]")
     features = feature_set.transform(terminals)
-    values = np.ascontiguousarray(features.to_numpy(dtype=np.float64))
-    if not len(values):
+    all_values = np.ascontiguousarray(features.to_numpy(dtype=np.float64))
+    if not len(all_values):
         raise ValueError("GP feature frame is empty; cannot screen features")
+    n_fit = fit_row_count(len(all_values), fit_rows)
+    values = np.ascontiguousarray(all_values[:n_fit])      # screening sees the fit window ONLY
+    if not len(values):
+        raise ValueError("fit window is empty; cannot screen features")
 
     finite_fraction = np.isfinite(values).mean(axis=0)
-    kept = np.flatnonzero(finite_fraction >= min_valid)
+    informative = informative_fraction_columns(values) if min_informative > 0.0 else finite_fraction
+    kept = np.flatnonzero((finite_fraction >= min_valid) & (informative >= min_informative))
     if not len(kept):
         worst = float(finite_fraction.max()) if len(finite_fraction) else 0.0
+        best_inf = float(informative.max()) if len(informative) else 0.0
         raise ValueError(
-            f"every GP feature is finite on < {min_valid:.0%} of rows "
-            f"(best = {worst:.1%}); relax gp.min_valid or the formula constraints"
+            f"every GP feature fails the coverage screen (finite >= {min_valid:.0%}, "
+            f"informative >= {min_informative:.0%}); best finite = {worst:.1%}, "
+            f"best informative = {best_inf:.1%}; relax gp.min_valid / gp.min_informative "
+            f"or the formula constraints"
         )
     values = values[:, kept]
     if values.shape[1] == 1:
         selected_indices = {int(kept[0])}
         feature_set.library.setdefault("stats", {})["validity_screen"] = {
             "min_valid": min_valid,
+            "min_informative": min_informative,
             "rows": int(values.shape[0]),
+            "fit_rows": int(n_fit),
             "input_features": int(len(finite_fraction)),
             "selected_features": 1,
         }
@@ -167,7 +192,9 @@ def enforce_correlation_screen(
     stats = feature_set.library.setdefault("stats", {})
     stats["validity_screen"] = {
         "min_valid": min_valid,
-        "rows": int(features.shape[0]),
+        "min_informative": min_informative,
+        "rows": int(n_fit),
+        "fit_rows": int(n_fit),
         "input_features": int(len(finite_fraction)),
         "selected_features": int(len(kept)),
     }

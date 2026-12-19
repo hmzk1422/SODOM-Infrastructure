@@ -10,6 +10,7 @@ from uets_cold.strategy.moe.features import compute_features
 from uets_cold.strategy.moe.outcome.alignment import align_regimes_to_index, build_gp_source
 from uets_cold.strategy.moe.outcome.outcomes import build_supervision_targets, fit_state_linregs
 from .api import GPFeatureSet, enforce_correlation_screen, prepare_terminals, search_features
+from .gp_guards import fit_row_count, infer_purge_rows
 
 _GP_RESERVED_KEYS = ("enabled", "train_fraction", "fit_rows", "input_columns", "normalization_window",
                      "normalization_min_periods", "clip_z", "correlation_threshold")
@@ -47,13 +48,20 @@ def fit_gp_features(df: pd.DataFrame, cfg: dict) -> GPFeatures:
         normalization_window=reserved["normalization_window"] or 500,
         normalization_min_periods=reserved["normalization_min_periods"] or 50,
         clip_z=reserved["clip_z"] or 8.0)
+    fit_rows = reserved["fit_rows"] or reserved["train_fraction"]
+    # the Rust search skips the terminals' own normalisation warm-up; tell it the REAL window
+    gp_cfg["normalization_window"] = reserved["normalization_window"] or 500
     # search only on the leading rows when fit_rows is set (leak guard); features are evaluated on ALL rows
-    fs = search_features(terminals, gp_cfg, fit_rows=reserved["fit_rows"] or reserved["train_fraction"])
+    fs = search_features(terminals, gp_cfg, fit_rows=fit_rows)
     if not fs.names:
         raise ValueError("GP selected no features; relax gp.threshold / gp.gate")
+    # the all-rows screen is restricted to the SAME fit window, so the evaluation period cannot
+    # influence feature selection (it used to see every row, contradicting the leak guard above)
     fs = enforce_correlation_screen(
         fs, terminals, threshold=float(reserved["correlation_threshold"] or 0.5),
         min_valid=float(gp_cfg.get("min_valid", 0.8) or 0.0),
+        fit_rows=fit_rows,
+        min_informative=float(gp_cfg.get("min_informative", 0.5) or 0.0),
     )
     fs.normalization = {
         "normalization_window": reserved["normalization_window"] or 500,
@@ -74,11 +82,17 @@ def fit_horizon_models(df: pd.DataFrame, gpf: GPFeatures, regimes: pd.DataFrame,
     gp_cfg = cfg.get("gp", {})
     frac = gp_cfg.get("fit_rows") or gp_cfg.get("train_fraction")
     mask = np.ones(len(gpf.feat_df), dtype=bool)
-    if frac:
-        k = int(len(mask) * frac) if frac < 1 else int(frac)
-        mask[k:] = False
-    train_mask = pd.Series(mask, index=gpf.feat_df.index)
     model_cfg = dict((cfg.get("outcome") or {}).get("model", {}))
+    if frac:
+        k = fit_row_count(len(mask), frac)
+        mask[k:] = False
+        # PURGE: a train row t whose label looks `h` rows ahead overlaps the test period when
+        # t + h >= k.  Drop the last `purge` train rows (longest label span, read off the targets,
+        # or an explicit outcome.model.purge_rows if that is larger).
+        purge = max(int(model_cfg.get("purge_rows", 0) or 0), infer_purge_rows(return_targets))
+        if purge > 0:
+            mask[max(k - purge, 0):k] = False
+    train_mask = pd.Series(mask, index=gpf.feat_df.index)
     lin = fit_state_linregs(
         gpf.features, return_targets, latent_id, train_mask=train_mask,
         feature_columns=list(gpf.features.columns), price_col=None,

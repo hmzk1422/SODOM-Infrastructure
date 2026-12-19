@@ -17,9 +17,7 @@ Start Here
 Engineering Documentation
 - [System Architecture & Specifics 1](./docs/system/design_1.md) — Python/Rust hybrid architecture, hot-path/cold-path separation.
 - [System Architecture & Specifics 2](./docs/system/design_2.md) — `uets-tools` library detailing strategy-live parity (cold strategy == hot strategy implementation?), modes (playback, live-test, test-net, live-trade), and more.
-- [System Architecture & Specifics 3](./docs/system/design_3.md) — Utilizing POSIX-based integration, UDS, and related mechanisms for performance improvements.
-- [Engineering Results](./docs/system/result.md) — Measured performance improvements, resource utilization, and implementation results.
-- [Engineering Journal](./docs/system/journal.md) — Operational notes from running SODOM on an AWS server.
+- [Engineering Results](./docs/system/result.md) — Measured performance improvements, resource utilization, and implementation results. This also includes operational notes from running SODOM on an AWS server.
 
 Strategy Documentation
 - [Orderflow Mean Reversion (OFMR)](./docs/strategy/ofmr.md) — Utilizing triple barrier, tree models, and investigating orderflow behavior correlated with short-term price movement.

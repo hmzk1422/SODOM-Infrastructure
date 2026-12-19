@@ -7,8 +7,8 @@ pub mod sim;
 use expr::{eval_node, Node};
 use numpy::{PyArray1, PyArray2, PyReadonlyArray1, PyReadonlyArray2};
 use pyo3::prelude::*;
-use search::Cfg;
 use rand::SeedableRng;
+use search::Cfg;
 
 fn normalize_columns(
     raw: &[Vec<f64>],
@@ -167,18 +167,24 @@ fn transform<'py>(
     let features = library
         .get("features")
         .and_then(|value| value.as_array())
-        .ok_or_else(|| PyErr::new::<pyo3::exceptions::PyValueError, _>("library features must be an array"))?;
+        .ok_or_else(|| {
+            PyErr::new::<pyo3::exceptions::PyValueError, _>("library features must be an array")
+        })?;
     let rows = columns.first().map(Vec::len).unwrap_or(0);
     let mut values = vec![vec![0.0f32; features.len()]; rows];
     for (feature_index, feature) in features.iter().enumerate() {
-        let tree = feature
-            .get("tree")
-            .ok_or_else(|| PyErr::new::<pyo3::exceptions::PyValueError, _>("feature tree is missing"))?;
+        let tree = feature.get("tree").ok_or_else(|| {
+            PyErr::new::<pyo3::exceptions::PyValueError, _>("feature tree is missing")
+        })?;
         let node: Node = serde_json::from_value(tree.clone())
             .map_err(|error| PyErr::new::<pyo3::exceptions::PyValueError, _>(error.to_string()))?;
         let output = eval_node(&node, &columns);
         for (row, &value) in output.iter().enumerate() {
-            values[row][feature_index] = if value.is_finite() { value as f32 } else { f32::NAN };
+            values[row][feature_index] = if value.is_finite() {
+                value as f32
+            } else {
+                f32::NAN
+            };
         }
     }
     let _ = threads;
@@ -226,12 +232,7 @@ fn eval_trees(
 }
 
 #[pyfunction]
-fn sample_trees(
-    n_vars: usize,
-    count: usize,
-    depth: u32,
-    cfg_json: &str,
-) -> PyResult<Vec<String>> {
+fn sample_trees(n_vars: usize, count: usize, depth: u32, cfg_json: &str) -> PyResult<Vec<String>> {
     let cfg: Cfg = serde_json::from_str(cfg_json)
         .map_err(|error| PyErr::new::<pyo3::exceptions::PyValueError, _>(error.to_string()))?;
     let dummy: Vec<Vec<f64>> = (0..n_vars).map(|_| Vec::new()).collect();
@@ -240,8 +241,11 @@ fn sample_trees(
     let mut result = Vec::new();
     for _ in 0..count {
         let node = search::random_node_public(&mut rng, &dummy, &archive, &cfg, depth);
-        result.push(serde_json::to_string(&node)
-            .map_err(|error| PyErr::new::<pyo3::exceptions::PyValueError, _>(error.to_string()))?);
+        result.push(
+            serde_json::to_string(&node).map_err(|error| {
+                PyErr::new::<pyo3::exceptions::PyValueError, _>(error.to_string())
+            })?,
+        );
     }
     Ok(result)
 }
@@ -262,7 +266,9 @@ fn dedupe(
         cfg.verify_rows,
     );
     let kept_set: std::collections::BTreeSet<usize> = kept.iter().copied().collect();
-    let rejected: Vec<usize> = (0..cols).filter(|index| !kept_set.contains(index)).collect();
+    let rejected: Vec<usize> = (0..cols)
+        .filter(|index| !kept_set.contains(index))
+        .collect();
     let json = serde_json::json!({
         "kept": kept,
         "rejected": rejected,

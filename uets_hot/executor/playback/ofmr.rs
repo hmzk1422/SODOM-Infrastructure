@@ -344,13 +344,39 @@ struct ExecutedTrade {
     net_return_r: f64,
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 struct HotFoldMetrics {
     equity: f64,
     peak: f64,
     max_drawdown: f64,
     r_sum: f64,
     trades: usize,
+    trade_returns: Vec<f64>,
+    equity_curve: Vec<f64>,
+}
+
+impl HotFoldMetrics {
+    fn fresh(starting_capital: f64) -> Self {
+        Self {
+            equity: starting_capital,
+            peak: starting_capital,
+            max_drawdown: 0.0,
+            r_sum: 0.0,
+            trades: 0,
+            trade_returns: Vec::new(),
+            equity_curve: vec![1.0],
+        }
+    }
+}
+
+fn downsample_curve(values: &[f64], limit: usize) -> Vec<f64> {
+    if values.len() <= limit || limit < 2 {
+        return values.to_vec();
+    }
+    let last = values.len() - 1;
+    (0..limit)
+        .map(|index| values[index * last / (limit - 1)])
+        .collect()
 }
 #[derive(Clone, Copy)]
 struct PathMetrics {
@@ -983,6 +1009,652 @@ fn invalid_data(message: impl Into<String>) -> std::io::Error {
 /// sends the rows to a parity CSV file (`timestamp_ms`, `price`, `decision`,
 /// `position`, `risk_fraction`, `Column_0`..`Column_14`) instead, which is the
 /// schema the Python counterpart writes for the Python/Rust comparator.
+const RESEARCH_EPS: f64 = 1e-9;
+const RESEARCH_WARMUP_BARS: i64 = 400;
+const RESEARCH_HORIZON_MS: i64 = 14_400_000;
+
+#[derive(Clone, Debug)]
+struct ResearchBarRecord {
+    timestamp_ms: i64,
+    price: f64,
+    stop_fraction: f64,
+    hunting: bool,
+    in_fold: bool,
+    signal_side: Option<f64>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct ResearchLabel {
+    bars_to_exit: i64,
+    normalized_return: f64,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct SelectedResearchTrade {
+    timestamp_ms: i64,
+    stop_fraction: f64,
+    side: f64,
+    bars_to_exit: i64,
+}
+
+struct ResearchFoldMetrics {
+    cumulative_return: f64,
+    expectancy_per_trade: f64,
+    max_drawdown: f64,
+    sortino: f64,
+    trades: usize,
+    trade_returns: Vec<f64>,
+    equity_path: Vec<f64>,
+}
+
+fn research_side(settings: &Settings) -> f64 {
+    if settings.model.trade_direction.eq_ignore_ascii_case("short") {
+        -1.0
+    } else {
+        1.0
+    }
+}
+
+fn path_date_in_range(
+    path: &Path,
+    start_day: Option<&str>,
+    end_day: Option<&str>,
+) -> bool {
+    let (Some(start), Some(end)) = (start_day, end_day) else {
+        return true;
+    };
+    let name = path
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("");
+    let rest = name.strip_prefix("merged_").unwrap_or(name);
+    if rest.len() >= 10 {
+        let prefix = &rest[..10];
+        let bytes = prefix.as_bytes();
+        let is_date = bytes.len() == 10
+            && bytes[4] == b'-'
+            && bytes[7] == b'-'
+            && bytes[..4].iter().all(u8::is_ascii_digit)
+            && bytes[5..7].iter().all(u8::is_ascii_digit)
+            && bytes[8..10].iter().all(u8::is_ascii_digit);
+        if is_date {
+            return prefix >= start && prefix <= end;
+        }
+    }
+    true
+}
+
+fn load_research_fold_rows(
+    paths: &[PathBuf],
+    is_matched_input: bool,
+    symbol: &str,
+    fold_start_ms: i64,
+    fold_end_ms: i64,
+) -> Result<Vec<MergedRow>, Box<dyn std::error::Error>> {
+    let warmup_ms = RESEARCH_WARMUP_BARS.saturating_mul(300_000);
+    let load_start_ms = fold_start_ms.saturating_sub(warmup_ms);
+    let load_end_ms = fold_end_ms.saturating_add(RESEARCH_HORIZON_MS);
+    let start_day = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(load_start_ms)
+        .map(|value| value.format("%Y-%m-%d").to_string());
+    let end_day = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(load_end_ms)
+        .map(|value| value.format("%Y-%m-%d").to_string());
+    let selected_paths: Vec<&PathBuf> = paths
+        .iter()
+        .filter(|path| {
+            path_date_in_range(path, start_day.as_deref(), end_day.as_deref())
+        })
+        .collect();
+    if selected_paths.is_empty() {
+        return Err(format!(
+            "no matched files cover fold window {fold_start_ms}..{fold_end_ms}"
+        )
+        .into());
+    }
+    if is_matched_input {
+        let mut ordered: Vec<(i64, u64, MergedRow)> = Vec::new();
+        for path in &selected_paths {
+            ordered.extend(load_matched_parquet(path)?);
+        }
+        ordered.sort_by_key(|(timestamp_ns, sequence, _)| (*timestamp_ns, *sequence));
+        Ok(ordered
+            .into_iter()
+            .filter_map(|(timestamp_ns, _, row)| {
+                let timestamp_ms = timestamp_ns.div_euclid(1_000_000);
+                (timestamp_ms >= load_start_ms && timestamp_ms <= load_end_ms)
+                    .then_some(row)
+            })
+            .collect())
+    } else {
+        let mut merged = Vec::new();
+        for path in selected_paths {
+            merged.extend(load_merged_parquet(path, symbol)?);
+        }
+        Ok(prepare_playback(merged, symbol)
+            .rows
+            .into_iter()
+            .filter(|row| {
+                row.timestamp_ms >= load_start_ms && row.timestamp_ms <= load_end_ms
+            })
+            .collect())
+    }
+}
+
+fn collect_research_bars(
+    rows: &[MergedRow],
+    settings: &Settings,
+    model: &FoldModel,
+) -> Result<Vec<ResearchBarRecord>, Box<dyn std::error::Error>> {
+    let mut features = OfmrFeatures::with_settings(settings.clone());
+    let mut records: Vec<ResearchBarRecord> = Vec::new();
+    let mut last_bid_price = None;
+    let mut last_bid_amount = None;
+    let mut last_ask_price = None;
+    let mut last_ask_amount = None;
+    let mut last_trade_price: Option<f64> = None;
+    let mut current_second: Option<i64> = None;
+    let mut bar_features: Option<FeatureRow> = None;
+    let mut bar_mid = 0.0_f64;
+    for row in rows {
+        if row.event_type == Some(EventType::Lob) {
+            if row.best_bid_price.is_some() {
+                last_bid_price = row.best_bid_price;
+            }
+            if row.best_bid_qty.is_some() {
+                last_bid_amount = row.best_bid_qty;
+            }
+            if row.best_ask_price.is_some() {
+                last_ask_price = row.best_ask_price;
+            }
+            if row.best_ask_qty.is_some() {
+                last_ask_amount = row.best_ask_qty;
+            }
+        }
+        let second = row.timestamp_ms.div_euclid(300_000) * 300;
+        if current_second.is_some_and(|previous| previous != second) {
+            let bar_second = current_second
+                .ok_or("previous bar timestamp missing while closing a bar")?;
+            if let Some(computed) = bar_features.take()
+                && features_ready(&computed)
+            {
+                let price = last_trade_price.unwrap_or(bar_mid);
+                if price.is_finite() && price > 0.0 {
+                    let timestamp_ms = bar_second * 1_000;
+                    let (stop_fraction, _) =
+                        execution_barrier_fractions_from_features(&computed, settings);
+                    let rsi = computed.get("Column_5").unwrap_or(f64::NAN);
+                    let hunting = rsi.is_finite() && rsi < settings.trade.rsi_filter_threshold;
+                    let in_fold = model.start_ms <= timestamp_ms && timestamp_ms <= model.end_ms;
+                    let signal_side = if in_fold && hunting {
+                        let decision = model.strategy.strategy(&MarketState {
+                            features: computed.clone(),
+                            position: Position::Flat,
+                            sequence: second as u64,
+                        });
+                        match decision {
+                            Decision::EnterLong => Some(1.0_f64),
+                            Decision::EnterShort => Some(-1.0_f64),
+                            _ => None,
+                        }
+                    } else {
+                        None
+                    };
+                    records.push(ResearchBarRecord {
+                        timestamp_ms,
+                        price,
+                        stop_fraction,
+                        hunting,
+                        in_fold,
+                        signal_side,
+                    });
+                }
+            }
+        }
+        current_second = Some(second);
+        if let Some(price) = row.trade_price {
+            last_trade_price = Some(price);
+        }
+        let mut raw = FeatureRow::new();
+        raw.insert("event_time_ms", row.timestamp_ms as f64);
+        raw.insert(
+            "is_lob_event",
+            if row.event_type == Some(EventType::Lob) {
+                1.0
+            } else {
+                0.0
+            },
+        );
+        if let Some(value) = last_bid_price {
+            raw.insert("bid_price", value);
+        }
+        if let Some(value) = last_bid_amount {
+            raw.insert("bid_amount", value);
+        }
+        if let Some(value) = last_ask_price {
+            raw.insert("ask_price", value);
+        }
+        if let Some(value) = last_ask_amount {
+            raw.insert("ask_amount", value);
+        }
+        if let Some(value) = row.trade_price {
+            raw.insert("price", value);
+        }
+        if let Some(value) = row.trade_qty {
+            raw.insert("amount", value);
+        }
+        if let Some(value) = row.is_buyer_maker {
+            raw.insert("is_buyer_maker", if value { 1.0 } else { 0.0 });
+        }
+        let computed = features
+            .compute_features(&raw)
+            .map_err(|error| format!("OFMR feature computation failed: {error}"))?;
+        let Some((bid, ask)) = last_bid_price.zip(last_ask_price) else {
+            continue;
+        };
+        let mid = (bid + ask) / 2.0;
+        if !mid.is_finite() || mid <= 0.0 {
+            return Err(format!(
+                "invalid CryptoL2 mid price at {}",
+                row.timestamp_ms
+            )
+            .into());
+        }
+        bar_mid = mid;
+        bar_features = Some(computed);
+    }
+    Ok(records)
+}
+
+fn research_price_grid(rows: &[MergedRow]) -> Option<(i64, Vec<f64>)> {
+    let mut trades: Vec<(i64, f64)> = Vec::new();
+    for row in rows {
+        if let Some(price) = row.trade_price {
+            if price.is_finite() && price > 0.0 {
+                trades.push((row.timestamp_ms.div_euclid(1_000), price));
+            }
+        }
+    }
+    if trades.is_empty() {
+        return None;
+    }
+    let first_sec = trades.iter().map(|(second, _)| *second).min()?;
+    let last_sec = trades.iter().map(|(second, _)| *second).max()?;
+    let length = (last_sec - first_sec).checked_add(1)?;
+    let length = usize::try_from(length).ok()?;
+    let mut grid = vec![f64::NAN; length];
+    for (second, price) in trades {
+        let index = usize::try_from(second - first_sec).ok()?;
+        if index < grid.len() {
+            grid[index] = price;
+        }
+    }
+    let mut last = f64::NAN;
+    for value in grid.iter_mut() {
+        if value.is_finite() {
+            last = *value;
+        } else if last.is_finite() {
+            *value = last;
+        }
+    }
+    Some((first_sec, grid))
+}
+
+fn research_label_for_bar(
+    bar: &ResearchBarRecord,
+    side: f64,
+    settings: &Settings,
+    fee_bps: f64,
+    grid: &(i64, Vec<f64>),
+) -> Option<ResearchLabel> {
+    let lookahead = usize::try_from(settings.trade.label_horizon_seconds).ok()?;
+    if lookahead == 0 || bar.stop_fraction <= 0.0 || !bar.stop_fraction.is_finite() {
+        return None;
+    }
+    let (first_sec, prices) = grid;
+    let start_sec = bar.timestamp_ms.div_euclid(1_000).checked_add(299)?;
+    let raw_index = start_sec.checked_sub(*first_sec)?;
+    let raw_index = usize::try_from(raw_index).ok()?;
+    if raw_index + lookahead >= prices.len() {
+        return None;
+    }
+    let p0 = bar.price;
+    let rr = settings.trade.rr_ratio;
+    let stop = bar.stop_fraction;
+    let (target, stop_price) = if side > 0.0 {
+        (p0 * (1.0 + stop * rr), p0 * (1.0 - stop))
+    } else {
+        (p0 * (1.0 - stop * rr), p0 * (1.0 + stop))
+    };
+    let mut first_target: Option<usize> = None;
+    let mut first_stop: Option<usize> = None;
+    for offset in 0..lookahead {
+        let price = prices[raw_index + 1 + offset];
+        if !price.is_finite() {
+            return None;
+        }
+        if first_target.is_none()
+            && ((side > 0.0 && price >= target) || (side < 0.0 && price <= target))
+        {
+            first_target = Some(offset);
+        }
+        if first_stop.is_none()
+            && ((side > 0.0 && price <= stop_price) || (side < 0.0 && price >= stop_price))
+        {
+            first_stop = Some(offset);
+        }
+    }
+    let win = first_target.is_some_and(|target_offset| {
+        first_stop.is_none_or(|stop_offset| target_offset < stop_offset)
+    });
+    let loss = first_stop.is_some_and(|stop_offset| {
+        first_target.is_none_or(|target_offset| stop_offset < target_offset)
+    });
+    let final_price = prices[raw_index + lookahead];
+    let fee_in_r = (2.0 * fee_bps / 10_000.0) / (stop + RESEARCH_EPS);
+    let (bars_to_exit, normalized_return) = if win {
+        (
+            i64::try_from(first_target.unwrap_or(0)).ok()?,
+            rr - fee_in_r,
+        )
+    } else if loss {
+        (
+            i64::try_from(first_stop.unwrap_or(0)).ok()?,
+            -1.0 - fee_in_r,
+        )
+    } else {
+        let raw_return = (final_price - p0) / p0;
+        let normalized = raw_return * side / (stop + RESEARCH_EPS) - fee_in_r;
+        (
+            i64::try_from(lookahead.saturating_sub(1)).ok()?,
+            normalized,
+        )
+    };
+    if !normalized_return.is_finite() {
+        return None;
+    }
+    Some(ResearchLabel {
+        bars_to_exit,
+        normalized_return,
+    })
+}
+
+struct PendingExit {
+    exit_ns: i64,
+    trade_id: usize,
+    exit_index: usize,
+    notional: f64,
+    side: f64,
+    entry_price: f64,
+}
+
+struct OpenPosition {
+    trade_id: usize,
+    notional: f64,
+    side: f64,
+    entry_price: f64,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn process_research_exit(
+    pending: &mut Vec<PendingExit>,
+    open_positions: &mut Vec<OpenPosition>,
+    lookup_prices: &[f64],
+    fee_rate: f64,
+    cash: &mut f64,
+    equity: &mut f64,
+    peak: &mut f64,
+    drawdown: &mut f64,
+    realized_equity: &mut Vec<f64>,
+) {
+    let mut best_index = 0usize;
+    for (index, item) in pending.iter().enumerate().skip(1) {
+        let best = &pending[best_index];
+        if (item.exit_ns, item.trade_id) < (best.exit_ns, best.trade_id) {
+            best_index = index;
+        }
+    }
+    let exit = pending.remove(best_index);
+    let exit_price = if lookup_prices.is_empty() {
+        exit.entry_price
+    } else {
+        lookup_prices[exit.exit_index.min(lookup_prices.len() - 1)]
+    };
+    *cash += exit.notional
+        * (exit.side * (exit_price / exit.entry_price - 1.0) - fee_rate);
+    if let Some(index) = open_positions
+        .iter()
+        .position(|position| position.trade_id == exit.trade_id)
+    {
+        open_positions.remove(index);
+    }
+    let unrealized: f64 = open_positions
+        .iter()
+        .map(|position| {
+            position.notional
+                * position.side
+                * (exit_price / position.entry_price - 1.0)
+        })
+        .sum();
+    *equity = *cash + unrealized;
+    realized_equity.push(*equity);
+    if *equity > *peak {
+        *peak = *equity;
+    }
+    if *peak > 0.0 {
+        let current_drawdown = (*peak - *equity) / *peak;
+        if current_drawdown > *drawdown {
+            *drawdown = current_drawdown;
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn research_fold_metrics(
+    bars: &[ResearchBarRecord],
+    rows: &[MergedRow],
+    settings: &Settings,
+    fee_bps: f64,
+    expected_test_rows: Option<usize>,
+) -> Result<(ResearchFoldMetrics, Vec<SelectedResearchTrade>), Box<dyn std::error::Error>> {
+    let side = research_side(settings);
+    let grid = research_price_grid(rows);
+    let mut lookup: Vec<(i64, f64)> = bars
+        .iter()
+        .filter(|bar| bar.hunting && bar.price.is_finite() && bar.price > 0.0)
+        .map(|bar| (bar.timestamp_ms.saturating_mul(1_000_000), bar.price))
+        .collect();
+    lookup.sort_by_key(|(timestamp_ns, _)| *timestamp_ns);
+    let lookup_timestamps: Vec<i64> = lookup.iter().map(|(ts, _)| *ts).collect();
+    let lookup_prices: Vec<f64> = lookup.iter().map(|(_, price)| *price).collect();
+
+    let mut fold_candidates: Vec<(&ResearchBarRecord, ResearchLabel)> = Vec::new();
+    if let Some(grid) = grid.as_ref() {
+        for bar in bars.iter().filter(|bar| bar.in_fold && bar.hunting) {
+            if let Some(label) = research_label_for_bar(bar, side, settings, fee_bps, grid) {
+                fold_candidates.push((bar, label));
+            }
+        }
+        fold_candidates.sort_by_key(|(bar, _)| bar.timestamp_ms);
+    }
+    if let Some(expected) = expected_test_rows
+        && fold_candidates.len() != expected
+    {
+        return Err(format!(
+            "OFMR fold has {} test rows, catalog expects {expected}; data/catalog mismatch",
+            fold_candidates.len()
+        )
+        .into());
+    }
+
+    let concurrency_cap = settings.trade.max_concurrent_positions;
+    let cooldown_ns = (settings.trade.lockout_seconds.max(0.0) * 1_000_000_000.0) as i64;
+    let risk_pct = settings.trade.risk_pct_per_trade;
+    let max_leverage = settings.trade.max_leverage;
+    let fee_rate = fee_bps / 10_000.0;
+    let min_barrier = settings.trade.min_barrier_pct;
+    let max_barrier = settings.trade.max_barrier_pct;
+
+    let mut selected_trades: Vec<SelectedResearchTrade> = Vec::new();
+    let mut trade_returns: Vec<f64> = Vec::new();
+    let mut active_until_ns: Vec<i64> = Vec::new();
+    let mut pending: Vec<PendingExit> = Vec::new();
+    let mut open_positions: Vec<OpenPosition> = Vec::new();
+    let mut cash = 1.0_f64;
+    let mut equity = 1.0_f64;
+    let mut peak = 1.0_f64;
+    let mut drawdown = 0.0_f64;
+    let mut realized_equity: Vec<f64> = vec![1.0];
+
+    for (bar, label) in &fold_candidates {
+        if bar.signal_side.is_none() {
+            continue;
+        }
+        let timestamp_ms = bar.timestamp_ms;
+        let timestamp_ns = timestamp_ms.saturating_mul(1_000_000);
+        while pending
+            .iter()
+            .any(|item| item.exit_ns <= timestamp_ns)
+        {
+            process_research_exit(
+                &mut pending,
+                &mut open_positions,
+                &lookup_prices,
+                fee_rate,
+                &mut cash,
+                &mut equity,
+                &mut peak,
+                &mut drawdown,
+                &mut realized_equity,
+            );
+        }
+        active_until_ns.retain(|expiry| timestamp_ns < *expiry);
+        if concurrency_cap > 0 && active_until_ns.len() >= concurrency_cap {
+            continue;
+        }
+        if !(min_barrier <= bar.stop_fraction && bar.stop_fraction <= max_barrier) {
+            continue;
+        }
+        if !label.normalized_return.is_finite() {
+            continue;
+        }
+        let mark_price = bar.price;
+        if !mark_price.is_finite() || mark_price <= 0.0 {
+            return Err("invalid OFMR execution price in fold".into());
+        }
+        let unrealized: f64 = open_positions
+            .iter()
+            .map(|position| {
+                position.notional
+                    * position.side
+                    * (mark_price / position.entry_price - 1.0)
+            })
+            .sum();
+        equity = cash + unrealized;
+        if !equity.is_finite() || equity <= 0.0 {
+            return Err("OFMR playback equity became non-positive or non-finite".into());
+        }
+        let open_notional: f64 = open_positions
+            .iter()
+            .map(|position| position.notional * mark_price / position.entry_price)
+            .sum();
+        let requested_notional = equity * risk_pct / bar.stop_fraction;
+        let available_notional = (equity * max_leverage - open_notional).max(0.0);
+        let notional = requested_notional.min(available_notional);
+        if notional <= 0.0 {
+            continue;
+        }
+        selected_trades.push(SelectedResearchTrade {
+            timestamp_ms,
+            stop_fraction: bar.stop_fraction,
+            side,
+            bars_to_exit: label.bars_to_exit,
+        });
+        trade_returns.push(label.normalized_return);
+        let duration_ns = (label.bars_to_exit + 1).saturating_mul(1_000_000_000);
+        if concurrency_cap > 0 {
+            active_until_ns.push(timestamp_ns.saturating_add(duration_ns).saturating_add(cooldown_ns));
+        }
+        let exit_ns = timestamp_ns.saturating_add(duration_ns);
+        let trade_id = selected_trades.len();
+        open_positions.push(OpenPosition {
+            trade_id,
+            notional,
+            side,
+            entry_price: mark_price,
+        });
+        cash -= notional * fee_rate;
+        equity = cash + unrealized;
+        realized_equity.push(equity);
+        if equity > peak {
+            peak = equity;
+        }
+        if peak > 0.0 {
+            drawdown = drawdown.max((peak - equity) / peak);
+        }
+        let exit_index = if lookup_timestamps.is_empty() {
+            0
+        } else {
+            lookup_timestamps
+                .partition_point(|timestamp| *timestamp < exit_ns)
+                .min(lookup_timestamps.len() - 1)
+        };
+        pending.push(PendingExit {
+            exit_ns,
+            trade_id,
+            exit_index,
+            notional,
+            side,
+            entry_price: mark_price,
+        });
+    }
+    while !pending.is_empty() {
+        process_research_exit(
+            &mut pending,
+            &mut open_positions,
+            &lookup_prices,
+            fee_rate,
+            &mut cash,
+            &mut equity,
+            &mut peak,
+            &mut drawdown,
+            &mut realized_equity,
+        );
+    }
+    let trades = trade_returns.len();
+    let expectancy_per_trade = if trades > 0 {
+        trade_returns.iter().sum::<f64>() / trades as f64
+    } else {
+        0.0
+    };
+    let sortino = if trades > 0 {
+        let downside_dev = (trade_returns
+            .iter()
+            .map(|value| value.min(0.0))
+            .map(|value| value * value)
+            .sum::<f64>()
+            / trades as f64)
+            .sqrt();
+        if downside_dev > 0.0 {
+            expectancy_per_trade / downside_dev
+        } else {
+            0.0
+        }
+    } else {
+        0.0
+    };
+    Ok((
+        ResearchFoldMetrics {
+            cumulative_return: equity - 1.0,
+            expectancy_per_trade,
+            max_drawdown: drawdown,
+            sortino,
+            trades,
+            trade_returns,
+            equity_path: downsample_curve(&realized_equity, 80),
+        },
+        selected_trades,
+    ))
+}
+
 pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::error::Error>> {
     let mut args = args.into_iter();
     let mut fold_number_override: Option<usize> = None;
@@ -1263,6 +1935,74 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::er
     };
 
     for (symbol, paths) in files {
+        if !parity_mode {
+            let hot_fee_bps = std::env::var("UETS_FEE_BPS")
+                .ok()
+                .and_then(|value| value.parse::<f64>().ok())
+                .filter(|value| value.is_finite() && *value >= 0.0)
+                .unwrap_or(0.0);
+            let method = std::env::var("UETS_PLAYBACK_METHOD")
+                .unwrap_or_else(|_| "pwf".to_string());
+            for (fold_index, fold) in models.iter().enumerate() {
+                let rows = load_research_fold_rows(
+                    &paths,
+                    is_matched_input,
+                    &symbol,
+                    fold.start_ms,
+                    fold.end_ms,
+                )?;
+                let bars = collect_research_bars(&rows, &settings, fold)?;
+                let (metrics, selected) = research_fold_metrics(
+                    &bars,
+                    &rows,
+                    &settings,
+                    hot_fee_bps,
+                    fold.expected_test_rows,
+                )?;
+                let fold_label = fold_number_override.unwrap_or(fold_index + 1);
+                for bar in bars.iter().filter(|bar| bar.in_fold) {
+                    let bar_ns = bar.timestamp_ms.saturating_mul(1_000_000);
+                    let mut position_side = 0i32;
+                    let mut risk_fraction = 0.0_f64;
+                    for trade in &selected {
+                        let entry_ns = trade.timestamp_ms.saturating_mul(1_000_000);
+                        let exit_ns = entry_ns.saturating_add(
+                            (trade.bars_to_exit + 1).saturating_mul(1_000_000_000),
+                        );
+                        if entry_ns <= bar_ns && bar_ns < exit_ns {
+                            position_side = if trade.side > 0.0 { 1 } else { -1 };
+                            risk_fraction = trade.stop_fraction;
+                        }
+                    }
+                    println!(
+                        "{}",
+                        serde_json::json!({
+                            "symbol": symbol,
+                            "fold": fold_label,
+                            "timestamp_ms": bar.timestamp_ms,
+                            "price": bar.price,
+                            "position": position_side,
+                            "risk_fraction": risk_fraction,
+                        })
+                    );
+                }
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "cumulative_return": metrics.cumulative_return,
+                        "expectancy_per_trade": metrics.expectancy_per_trade,
+                        "fold": fold_label,
+                        "max_drawdown": metrics.max_drawdown,
+                        "sortino": metrics.sortino,
+                        "trades": metrics.trades,
+                        "trade_returns": metrics.trade_returns,
+                        "equity_path": metrics.equity_path,
+                        "method": method,
+                    })
+                );
+            }
+            continue;
+        }
         let rows = if is_matched_input {
             let mut ordered = Vec::new();
             let first_ms = models
@@ -1370,13 +2110,7 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::er
             .filter(|value| value.is_finite() && *value >= 0.0)
             .unwrap_or(0.0);
         let mut hot_cash = hot_starting_capital;
-        let mut hot_fold = HotFoldMetrics {
-            equity: hot_cash,
-            peak: hot_cash,
-            max_drawdown: 0.0,
-            r_sum: 0.0,
-            trades: 0,
-        };
+        let mut hot_fold = HotFoldMetrics::fresh(hot_starting_capital);
         let mut hot_fold_metrics: BTreeMap<usize, HotFoldMetrics> = BTreeMap::new();
         let mut last_bid_price = None;
         let mut last_bid_amount = None;
@@ -1415,16 +2149,10 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::er
                 {
                     if active_fold != Some(fold_index) {
                         if let Some(previous) = active_fold {
-                            hot_fold_metrics.insert(previous, hot_fold);
+                            hot_fold_metrics.insert(previous, hot_fold.clone());
                         }
                         hot_cash = hot_starting_capital;
-                        hot_fold = HotFoldMetrics {
-                            equity: hot_cash,
-                            peak: hot_cash,
-                            max_drawdown: 0.0,
-                            r_sum: 0.0,
-                            trades: 0,
-                        };
+                        hot_fold = HotFoldMetrics::fresh(hot_starting_capital);
                         position = Position::Flat;
                         parity_state.position = Position::Flat;
                         parity_state.entry_price = 0.0;
@@ -1534,6 +2262,19 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::er
                         Position::Long => 1,
                         Position::Short => -1,
                     };
+                    if emit_stdout {
+                        println!(
+                            "{}",
+                            serde_json::json!({
+                                "symbol": symbol,
+                                "fold": fold_number_override.unwrap_or(fold_index + 1),
+                                "timestamp_ms": bar_second * 1_000,
+                                "price": report_price,
+                                "position": side,
+                                "risk_fraction": risk,
+                            })
+                        );
+                    }
                     if let Some(writer) = parity_output.as_mut() {
                         write_parity_row(
                             writer,
@@ -1613,16 +2354,10 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::er
             if let Some(fold_index) = fold_at(&models, row.timestamp_ms) {
                 if active_fold != Some(fold_index) {
                     if let Some(previous) = active_fold {
-                        hot_fold_metrics.insert(previous, hot_fold);
+                        hot_fold_metrics.insert(previous, hot_fold.clone());
                     }
                     hot_cash = hot_starting_capital;
-                    hot_fold = HotFoldMetrics {
-                        equity: hot_cash,
-                        peak: hot_cash,
-                        max_drawdown: 0.0,
-                        r_sum: 0.0,
-                        trades: 0,
-                    };
+                    hot_fold = HotFoldMetrics::fresh(hot_starting_capital);
                     position = Position::Flat;
                     parity_state.position = Position::Flat;
                     parity_state.entry_price = 0.0;
@@ -1647,11 +2382,16 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::er
                             };
                             let relative = (price / hot_entry_price - 1.0) * side;
                             let fee_rate = hot_fee_bps / 10_000.0;
-                            hot_cash += hot_notional * (relative - fee_rate);
-                            hot_fold.r_sum +=
+                            let trade_return =
                                 (relative - 2.0 * fee_rate) / hot_stop_fraction.max(f64::EPSILON);
+                            hot_cash += hot_notional * (relative - fee_rate);
+                            hot_fold.r_sum += trade_return;
                             hot_fold.trades += 1;
+                            hot_fold.trade_returns.push(trade_return);
                             hot_fold.equity = hot_cash;
+                            hot_fold
+                                .equity_curve
+                                .push(hot_fold.equity / hot_starting_capital);
                             hot_fold.peak = hot_fold.peak.max(hot_fold.equity);
                             hot_fold.max_drawdown = hot_fold
                                 .max_drawdown
@@ -1685,16 +2425,10 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::er
         {
             if active_fold != Some(fold_index) {
                 if let Some(previous) = active_fold {
-                    hot_fold_metrics.insert(previous, hot_fold);
+                    hot_fold_metrics.insert(previous, hot_fold.clone());
                 }
                 hot_cash = hot_starting_capital;
-                hot_fold = HotFoldMetrics {
-                    equity: hot_cash,
-                    peak: hot_cash,
-                    max_drawdown: 0.0,
-                    r_sum: 0.0,
-                    trades: 0,
-                };
+                hot_fold = HotFoldMetrics::fresh(hot_starting_capital);
                 position = Position::Flat;
                 parity_state.position = Position::Flat;
                 parity_state.entry_price = 0.0;
@@ -1789,6 +2523,19 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::er
                 Position::Long => 1,
                 Position::Short => -1,
             };
+            if emit_stdout {
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "symbol": symbol,
+                        "fold": fold_number_override.unwrap_or(fold_index + 1),
+                        "timestamp_ms": second * 1_000,
+                        "price": report_price,
+                        "position": side,
+                        "risk_fraction": risk,
+                    })
+                );
+            }
             if let Some(writer) = parity_output.as_mut() {
                 write_parity_row(
                     writer,
@@ -1812,6 +2559,25 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::er
                 } else {
                     0.0
                 };
+                let sortino = if metrics.trade_returns.is_empty() {
+                    0.0
+                } else {
+                    let count = metrics.trade_returns.len() as f64;
+                    let mean = metrics.trade_returns.iter().sum::<f64>() / count;
+                    let downside = metrics
+                        .trade_returns
+                        .iter()
+                        .map(|value| value.min(0.0))
+                        .map(|value| value * value)
+                        .sum::<f64>()
+                        / count;
+                    let downside_dev = downside.sqrt();
+                    if downside_dev > 0.0 {
+                        mean / downside_dev
+                    } else {
+                        0.0
+                    }
+                };
                 println!(
                     "{}",
                     serde_json::json!({
@@ -1819,8 +2585,10 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), Box<dyn std::er
                         "expectancy_per_trade": expectancy,
                         "fold": fold_number_override.unwrap_or(fold_index + 1),
                         "max_drawdown": metrics.max_drawdown,
-                        "sortino": 0.0,
+                        "sortino": sortino,
                         "trades": metrics.trades,
+                        "trade_returns": metrics.trade_returns,
+                        "equity_path": downsample_curve(&metrics.equity_curve, 80),
                         "method": std::env::var("UETS_PLAYBACK_METHOD")
                             .unwrap_or_else(|_| "pwf".to_string()),
                     })

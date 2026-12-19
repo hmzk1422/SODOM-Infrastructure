@@ -1,0 +1,724 @@
+{
+  "features": [
+    {
+      "formula": "(square(x2) / diff(x3, 8))",
+      "informative_fraction": 0.830078125,
+      "name": "gp_0000",
+      "nodes": 5,
+      "quality": 0.719857201047807,
+      "score": 0.713857201047807,
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 2,
+            "op": "var"
+          },
+          "f": "pow2",
+          "op": "un"
+        },
+        "b": {
+          "a": {
+            "idx": 3,
+            "op": "var"
+          },
+          "f": "diff",
+          "op": "tmp",
+          "w": 8
+        },
+        "f": "div",
+        "op": "bin"
+      }
+    },
+    {
+      "formula": "(x2 / deriv(x2, 1))",
+      "informative_fraction": 0.832275390625,
+      "name": "gp_0001",
+      "nodes": 4,
+      "quality": 0.6852202483330863,
+      "score": 0.6804202483330862,
+      "tree": {
+        "a": {
+          "idx": 2,
+          "op": "var"
+        },
+        "b": {
+          "a": {
+            "idx": 2,
+            "op": "var"
+          },
+          "f": "deriv",
+          "op": "tmp",
+          "w": 1
+        },
+        "f": "div",
+        "op": "bin"
+      }
+    },
+    {
+      "formula": "(square(x3) - sqrt(x2))",
+      "informative_fraction": 0.8447265625,
+      "name": "gp_0002",
+      "nodes": 5,
+      "quality": 0.5820128508786397,
+      "score": 0.5760128508786397,
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 3,
+            "op": "var"
+          },
+          "f": "pow2",
+          "op": "un"
+        },
+        "b": {
+          "a": {
+            "idx": 2,
+            "op": "var"
+          },
+          "f": "sqrt",
+          "op": "un"
+        },
+        "f": "sub",
+        "op": "bin"
+      }
+    },
+    {
+      "formula": "((x8 + x3) / x4)",
+      "informative_fraction": 0.8447265625,
+      "name": "gp_0006",
+      "nodes": 5,
+      "quality": 0.46830731318980906,
+      "score": 0.46230731318980905,
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 8,
+            "op": "var"
+          },
+          "b": {
+            "idx": 3,
+            "op": "var"
+          },
+          "f": "add",
+          "op": "bin"
+        },
+        "b": {
+          "idx": 4,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      }
+    },
+    {
+      "formula": "((x4 / x3) - x1)",
+      "informative_fraction": 0.89404296875,
+      "name": "gp_0007",
+      "nodes": 5,
+      "quality": 0.46114759192927846,
+      "score": 0.45514759192927845,
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 4,
+            "op": "var"
+          },
+          "b": {
+            "idx": 3,
+            "op": "var"
+          },
+          "f": "div",
+          "op": "bin"
+        },
+        "b": {
+          "idx": 1,
+          "op": "var"
+        },
+        "f": "sub",
+        "op": "bin"
+      }
+    },
+    {
+      "formula": "(x25 / x2)",
+      "informative_fraction": 0.8447265625,
+      "name": "gp_0012",
+      "nodes": 3,
+      "quality": 0.39353766800455475,
+      "score": 0.38993766800455476,
+      "tree": {
+        "a": {
+          "idx": 25,
+          "op": "var"
+        },
+        "b": {
+          "idx": 2,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      }
+    },
+    {
+      "formula": "(pow3(x3) - (x2 + x2))",
+      "informative_fraction": 0.8447265625,
+      "name": "gp_0014",
+      "nodes": 6,
+      "quality": 0.33254427117469987,
+      "score": 0.3253442711746999,
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 3,
+            "op": "var"
+          },
+          "f": "pow3",
+          "op": "un"
+        },
+        "b": {
+          "a": {
+            "idx": 2,
+            "op": "var"
+          },
+          "b": {
+            "idx": 2,
+            "op": "var"
+          },
+          "f": "add",
+          "op": "bin"
+        },
+        "f": "sub",
+        "op": "bin"
+      }
+    },
+    {
+      "formula": "rolling_mean(x25, 20)",
+      "informative_fraction": 0.962646484375,
+      "name": "gp_0015",
+      "nodes": 2,
+      "quality": 0.2786961888382973,
+      "score": 0.27629618883829726,
+      "tree": {
+        "a": {
+          "idx": 25,
+          "op": "var"
+        },
+        "f": "roll_mean",
+        "op": "tmp",
+        "w": 20
+      }
+    },
+    {
+      "formula": "((x2 - 0.639547133025) / x4)",
+      "informative_fraction": 0.8447265625,
+      "name": "gp_0016",
+      "nodes": 5,
+      "quality": 0.27371868054833604,
+      "score": 0.26771868054833603,
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 2,
+            "op": "var"
+          },
+          "b": {
+            "op": "const",
+            "value": 0.6395471330253566
+          },
+          "f": "sub",
+          "op": "bin"
+        },
+        "b": {
+          "idx": 4,
+          "op": "var"
+        },
+        "f": "div",
+        "op": "bin"
+      }
+    },
+    {
+      "formula": "cos((x35 / x2))",
+      "informative_fraction": 0.8447265625,
+      "name": "gp_0017",
+      "nodes": 4,
+      "quality": 0.21660673640200828,
+      "score": 0.21180673640200828,
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 35,
+            "op": "var"
+          },
+          "b": {
+            "idx": 2,
+            "op": "var"
+          },
+          "f": "div",
+          "op": "bin"
+        },
+        "f": "cos",
+        "op": "un"
+      }
+    },
+    {
+      "formula": "(x16 - cos(x3))",
+      "informative_fraction": 0.999755859375,
+      "name": "gp_0020",
+      "nodes": 4,
+      "quality": 0.1752627638616332,
+      "score": 0.1704627638616332,
+      "tree": {
+        "a": {
+          "idx": 16,
+          "op": "var"
+        },
+        "b": {
+          "a": {
+            "idx": 3,
+            "op": "var"
+          },
+          "f": "cos",
+          "op": "un"
+        },
+        "f": "sub",
+        "op": "bin"
+      }
+    },
+    {
+      "formula": "sqrt((0.280485679485 - x25))",
+      "informative_fraction": 0.9990234375,
+      "name": "gp_0022",
+      "nodes": 4,
+      "quality": 0.16743699976283008,
+      "score": 0.16263699976283008,
+      "tree": {
+        "a": {
+          "a": {
+            "op": "const",
+            "value": 0.2804856794846937
+          },
+          "b": {
+            "idx": 25,
+            "op": "var"
+          },
+          "f": "sub",
+          "op": "bin"
+        },
+        "f": "sqrt",
+        "op": "un"
+      }
+    },
+    {
+      "formula": "(square(x6) / cos(x2))",
+      "informative_fraction": 0.994384765625,
+      "name": "gp_0025",
+      "nodes": 5,
+      "quality": 0.1522917825904715,
+      "score": 0.1462917825904715,
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 6,
+            "op": "var"
+          },
+          "f": "pow2",
+          "op": "un"
+        },
+        "b": {
+          "a": {
+            "idx": 2,
+            "op": "var"
+          },
+          "f": "cos",
+          "op": "un"
+        },
+        "f": "div",
+        "op": "bin"
+      }
+    },
+    {
+      "formula": "(x27 / pow3(x2))",
+      "informative_fraction": 0.8447265625,
+      "name": "gp_0026",
+      "nodes": 4,
+      "quality": 0.14375444356925848,
+      "score": 0.13895444356925848,
+      "tree": {
+        "a": {
+          "idx": 27,
+          "op": "var"
+        },
+        "b": {
+          "a": {
+            "idx": 2,
+            "op": "var"
+          },
+          "f": "pow3",
+          "op": "un"
+        },
+        "f": "div",
+        "op": "bin"
+      }
+    },
+    {
+      "formula": "rolling_mean((x19 + x49), 10)",
+      "informative_fraction": 0.982177734375,
+      "name": "gp_0027",
+      "nodes": 4,
+      "quality": 0.11421032123954081,
+      "score": 0.10941032123954081,
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 19,
+            "op": "var"
+          },
+          "b": {
+            "idx": 49,
+            "op": "var"
+          },
+          "f": "add",
+          "op": "bin"
+        },
+        "f": "roll_mean",
+        "op": "tmp",
+        "w": 10
+      }
+    },
+    {
+      "formula": "(lag(x7, 3) - (x19 - x8))",
+      "informative_fraction": 0.993896484375,
+      "name": "gp_0028",
+      "nodes": 6,
+      "quality": 0.11283005443438689,
+      "score": 0.10563005443438689,
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 7,
+            "op": "var"
+          },
+          "f": "lag",
+          "op": "tmp",
+          "w": 3
+        },
+        "b": {
+          "a": {
+            "idx": 19,
+            "op": "var"
+          },
+          "b": {
+            "idx": 8,
+            "op": "var"
+          },
+          "f": "sub",
+          "op": "bin"
+        },
+        "f": "sub",
+        "op": "bin"
+      }
+    },
+    {
+      "formula": "(cos(x2) - x65)",
+      "informative_fraction": 0.999755859375,
+      "name": "gp_0029",
+      "nodes": 4,
+      "quality": 0.07789983683858409,
+      "score": 0.07309983683858409,
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 2,
+            "op": "var"
+          },
+          "f": "cos",
+          "op": "un"
+        },
+        "b": {
+          "idx": 65,
+          "op": "var"
+        },
+        "f": "sub",
+        "op": "bin"
+      }
+    },
+    {
+      "formula": "(rolling_mean(0.787263515288, 10) / (x4 + x22))",
+      "informative_fraction": 0.982177734375,
+      "name": "gp_0030",
+      "nodes": 6,
+      "quality": 0.07609431443894223,
+      "score": 0.06889431443894223,
+      "tree": {
+        "a": {
+          "a": {
+            "op": "const",
+            "value": 0.787263515287973
+          },
+          "f": "roll_mean",
+          "op": "tmp",
+          "w": 10
+        },
+        "b": {
+          "a": {
+            "idx": 4,
+            "op": "var"
+          },
+          "b": {
+            "idx": 22,
+            "op": "var"
+          },
+          "f": "add",
+          "op": "bin"
+        },
+        "f": "div",
+        "op": "bin"
+      }
+    },
+    {
+      "formula": "((0.856351268893 - x64) - (x30 + x7))",
+      "informative_fraction": 0.999755859375,
+      "name": "gp_0031",
+      "nodes": 7,
+      "quality": 0.07301416396362963,
+      "score": 0.06461416396362962,
+      "tree": {
+        "a": {
+          "a": {
+            "op": "const",
+            "value": 0.8563512688933264
+          },
+          "b": {
+            "idx": 64,
+            "op": "var"
+          },
+          "f": "sub",
+          "op": "bin"
+        },
+        "b": {
+          "a": {
+            "idx": 30,
+            "op": "var"
+          },
+          "b": {
+            "idx": 7,
+            "op": "var"
+          },
+          "f": "add",
+          "op": "bin"
+        },
+        "f": "sub",
+        "op": "bin"
+      }
+    },
+    {
+      "formula": "(cos(x19) / (x12 + x5))",
+      "informative_fraction": 0.999755859375,
+      "name": "gp_0032",
+      "nodes": 6,
+      "quality": 0.06845020293729943,
+      "score": 0.061250202937299436,
+      "tree": {
+        "a": {
+          "a": {
+            "idx": 19,
+            "op": "var"
+          },
+          "f": "cos",
+          "op": "un"
+        },
+        "b": {
+          "a": {
+            "idx": 12,
+            "op": "var"
+          },
+          "b": {
+            "idx": 5,
+            "op": "var"
+          },
+          "f": "add",
+          "op": "bin"
+        },
+        "f": "div",
+        "op": "bin"
+      }
+    },
+    {
+      "formula": "(x46 - cos(x2))",
+      "informative_fraction": 0.999755859375,
+      "name": "gp_0033",
+      "nodes": 4,
+      "quality": 0.05447600331358746,
+      "score": 0.04967600331358746,
+      "tree": {
+        "a": {
+          "idx": 46,
+          "op": "var"
+        },
+        "b": {
+          "a": {
+            "idx": 2,
+            "op": "var"
+          },
+          "f": "cos",
+          "op": "un"
+        },
+        "f": "sub",
+        "op": "bin"
+      }
+    }
+  ],
+  "stats": {
+    "algorithm": "generational-gp-tournament-elitist",
+    "archive_size": 34,
+    "best_score_per_generation": [
+      0.5565204634201283,
+      0.6721241656096989,
+      0.713857201047807
+    ],
+    "candidate_budget_per_level": 12000,
+    "evaluation": {
+      "fit_rows": 121960,
+      "head_skipped": 500,
+      "persistence_lag": 60,
+      "segment_rows": 512,
+      "segment_starts": [
+        500,
+        17778,
+        35056,
+        52334,
+        69613,
+        86891,
+        104169,
+        121448
+      ],
+      "segments": 8
+    },
+    "hall_of_fame_size": 34,
+    "levels": [
+      {
+        "best_score": 0.5565204634201283,
+        "candidates": 12000,
+        "elites_carried": 22,
+        "level": 0,
+        "survivors": 296,
+        "unique": 9536
+      },
+      {
+        "best_score": 0.6721241656096989,
+        "candidates": 12000,
+        "elites_carried": 33,
+        "level": 1,
+        "survivors": 2518,
+        "unique": 5593
+      },
+      {
+        "best_score": 0.713857201047807,
+        "candidates": 12000,
+        "elites_carried": 34,
+        "level": 2,
+        "survivors": 3572,
+        "unique": 6998
+      }
+    ],
+    "max_depth": 3,
+    "max_nodes": 20,
+    "objective": "temporal_persistence_stability",
+    "search": "native-rust-causal-gp",
+    "seed": 7,
+    "survivor_budget": 150,
+    "validity_screen": {
+      "min_valid": 0.8,
+      "min_informative": 0.5,
+      "rows": 122009,
+      "fit_rows": 122009,
+      "input_features": 34,
+      "selected_features": 32
+    },
+    "correlation_screen": {
+      "threshold": 0.5,
+      "verification_rows": 122009,
+      "verification_scope": "all_rows",
+      "input_features": 32,
+      "pearson_features": 27,
+      "selected_features": 21
+    }
+  },
+  "terminals": [
+    "price_close",
+    "htf_rsi_2",
+    "htf_d2_price",
+    "htf_d2_price_norm",
+    "htf_d2_price_ewm3",
+    "htf_rsi_d2_signal",
+    "trade_imbalance_1",
+    "trade_imbalance_5",
+    "trade_imbalance_20",
+    "trade_notional_z_5",
+    "buy_notional_z_5",
+    "sell_notional_z_5",
+    "spread_bps_z",
+    "queue_imbalance",
+    "microprice_displacement",
+    "ofi_z_1",
+    "ofi_z_5",
+    "ofi_z_20",
+    "depth_imbalance_1",
+    "depth_imbalance_5",
+    "depth_imbalance_10",
+    "depth_imbalance_20",
+    "bid_depth_change_z_5",
+    "ask_depth_change_z_5",
+    "flow_price_efficiency_z_5",
+    "mid_price",
+    "raw__mid_return",
+    "raw__spread_bps",
+    "raw__queue_imbalance",
+    "raw__top_depth_log",
+    "raw__depth_imbalance_2",
+    "raw__depth_log_2",
+    "raw__depth_imbalance_3",
+    "raw__depth_log_3",
+    "raw__depth_imbalance_4",
+    "raw__depth_log_4",
+    "raw__depth_imbalance_5",
+    "raw__depth_log_5",
+    "raw__depth_imbalance_6",
+    "raw__depth_log_6",
+    "raw__depth_imbalance_7",
+    "raw__depth_log_7",
+    "raw__depth_imbalance_8",
+    "raw__depth_log_8",
+    "raw__depth_imbalance_9",
+    "raw__depth_log_9",
+    "raw__depth_imbalance_10",
+    "raw__depth_log_10",
+    "raw__depth_imbalance_11",
+    "raw__depth_log_11",
+    "raw__depth_imbalance_12",
+    "raw__depth_log_12",
+    "raw__depth_imbalance_13",
+    "raw__depth_log_13",
+    "raw__depth_imbalance_14",
+    "raw__depth_log_14",
+    "raw__depth_imbalance_15",
+    "raw__depth_log_15",
+    "raw__depth_imbalance_16",
+    "raw__depth_log_16",
+    "raw__depth_imbalance_17",
+    "raw__depth_log_17",
+    "raw__depth_imbalance_18",
+    "raw__depth_log_18",
+    "raw__depth_imbalance_19",
+    "raw__depth_log_19",
+    "raw__depth_imbalance_20",
+    "raw__depth_log_20",
+    "raw__trade_activity_log",
+    "raw__signed_trade_flow",
+    "raw__trade_direction"
+  ],
+  "normalization": {
+    "normalization_window": 500,
+    "normalization_min_periods": 50,
+    "clip_z": 8.0
+  }
+}

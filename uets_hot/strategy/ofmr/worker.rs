@@ -1544,12 +1544,11 @@ impl StrategyTelemetry {
     }
 }
 
-/// Process CPU utilization sampled from `/proc/self/stat` (`utime + stime`
-/// deltas over wall time between samples). Returns None until the second
-/// sample lands.
+/// Process CPU utilization from monotonic process CPU-time deltas over wall
+/// time between samples. Returns None until the second sample lands.
 #[cfg(all(unix, target_os = "linux"))]
 struct CpuSampler {
-    last_ticks: Option<u64>,
+    last_cpu_ns: Option<u64>,
     last_wall: Option<std::time::Instant>,
     percent: Option<f64>,
 }
@@ -1558,45 +1557,47 @@ struct CpuSampler {
 impl CpuSampler {
     fn new() -> Self {
         Self {
-            last_ticks: None,
+            last_cpu_ns: None,
             last_wall: None,
             percent: None,
         }
     }
 
     fn sample(&mut self) -> Option<f64> {
-        let ticks = process_cpu_ticks()?;
+        let cpu_ns = process_cpu_time_ns()?;
         let now = std::time::Instant::now();
-        if let (Some(prev_ticks), Some(prev_wall)) = (self.last_ticks, self.last_wall) {
+        if let (Some(prev_cpu_ns), Some(prev_wall)) = (self.last_cpu_ns, self.last_wall) {
             let wall_s = now.duration_since(prev_wall).as_secs_f64();
             if wall_s > 0.0 {
-                let cpu_s = ticks.saturating_sub(prev_ticks) as f64 / process_clock_ticks();
+                let cpu_s = cpu_ns.saturating_sub(prev_cpu_ns) as f64 / 1_000_000_000.0;
                 self.percent = Some((cpu_s / wall_s * 100.0).clamp(0.0, 100.0));
             }
         }
-        self.last_ticks = Some(ticks);
+        self.last_cpu_ns = Some(cpu_ns);
         self.last_wall = Some(now);
         self.percent
     }
 }
 
-/// `utime + stime` in clock ticks from `/proc/self/stat`. The `comm` field
-/// can contain spaces and parentheses, so parsing starts after the final ')'.
+/// Process-wide CPU time from the monotonic nanosecond clock. `/proc/self/stat`
+/// only reports centisecond ticks on common Linux hosts, which rounded the
+/// worker's short sampling windows down to 0.000% even while it was active.
 #[cfg(all(unix, target_os = "linux"))]
-fn process_cpu_ticks() -> Option<u64> {
-    let stat = std::fs::read_to_string("/proc/self/stat").ok()?;
-    let rest = stat.rsplit_once(')')?.1;
-    let fields: Vec<&str> = rest.split_whitespace().collect();
-    // After comm: state(3) ppid(4) ... utime is field 14, stime field 15.
-    let utime: u64 = fields.get(11)?.parse().ok()?;
-    let stime: u64 = fields.get(12)?.parse().ok()?;
-    Some(utime.saturating_add(stime))
-}
-
-#[cfg(all(unix, target_os = "linux"))]
-fn process_clock_ticks() -> f64 {
-    let ticks = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
-    if ticks > 0 { ticks as f64 } else { 100.0 }
+fn process_cpu_time_ns() -> Option<u64> {
+    let mut time = std::mem::MaybeUninit::<libc::timespec>::uninit();
+    // SAFETY: clock_gettime initializes `time` on success.
+    if unsafe { libc::clock_gettime(libc::CLOCK_PROCESS_CPUTIME_ID, time.as_mut_ptr()) } != 0 {
+        return None;
+    }
+    // SAFETY: the successful clock_gettime call above initialized `time`.
+    let time = unsafe { time.assume_init() };
+    let seconds = u64::try_from(time.tv_sec).ok()?;
+    let nanoseconds = u64::try_from(time.tv_nsec).ok()?;
+    Some(
+        seconds
+            .saturating_mul(1_000_000_000)
+            .saturating_add(nanoseconds),
+    )
 }
 
 /// No procfs on this Unix flavor: CPU% stays n/a.
@@ -1611,6 +1612,25 @@ impl CpuSampler {
 
     fn sample(&mut self) -> Option<f64> {
         None
+    }
+}
+
+#[cfg(all(test, unix, target_os = "linux"))]
+mod cpu_sampler_tests {
+    use super::CpuSampler;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn cpu_sampler_reports_short_process_work() {
+        let mut sampler = CpuSampler::new();
+        assert_eq!(sampler.sample(), None, "first sample primes the clock");
+        let deadline = Instant::now() + Duration::from_millis(30);
+        while Instant::now() < deadline {
+            std::hint::black_box(17_u64.wrapping_mul(31));
+        }
+        let percent = sampler.sample().expect("second sample reports CPU");
+        assert!(percent > 0.0, "short active work should not round to zero");
+        assert!(percent <= 100.0);
     }
 }
 
@@ -1820,6 +1840,15 @@ mod tests {
         assert_eq!(position, Position::Long);
         assert_eq!(executor.quantity, fills[0].qty);
         assert!(fills[0].qty > 0.0);
+
+        let mut account = StrategyAccount::new(10_000.0, 100.0).unwrap();
+        account
+            .apply_entry_fills(&fills, "BTCUSDT", Position::Long, 0.01, 0.1, 1_000, 100.0)
+            .unwrap();
+        let marks = std::collections::BTreeMap::from([("BTCUSDT".to_string(), 100.0)]);
+        assert_eq!(account.portfolio.cash(), 10_000.0);
+        assert_eq!(account.portfolio.equity(&marks), 10_000.0);
+        assert!(account.portfolio.gross_exposure(&marks) > 0.0);
     }
 
     #[test]

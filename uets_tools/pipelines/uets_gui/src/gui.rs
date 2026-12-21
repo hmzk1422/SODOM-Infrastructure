@@ -181,12 +181,18 @@ pub fn aggregate_instances(
         active |= stats.status.as_deref() == Some("enabled");
         errored |= stats.status.as_deref() == Some("error");
     }
+    let first_sample = *aggregate_starting_equity == 0.0 && equity_history.is_empty();
     let starting_delta = starting_equity - *aggregate_starting_equity;
     if starting_delta != 0.0 {
         for previous_equity in equity_history.iter_mut() {
             *previous_equity += starting_delta;
         }
         *aggregate_starting_equity = starting_equity;
+    }
+    if first_sample {
+        // Anchor the in-memory aggregate curve at the session's configured
+        // starting balance, even when the first snapshot already includes P&L.
+        equity_history.push(starting_equity);
     }
     equity_history.push(equity);
     if equity_history.len() > 10_000 {
@@ -1045,8 +1051,20 @@ mod aggregation_tests {
         assert_eq!(stats.trades, Some(3));
         assert!((stats.win_rate.unwrap() - 1.0 / 3.0).abs() < 1e-12);
         assert_eq!(stats.expectancy_rr, Some(0.0));
-        assert_eq!(history, vec![290.0]);
+        assert_eq!(history, vec![300.0, 290.0]);
         assert_eq!(stats.status.as_deref(), Some("enabled"));
+    }
+
+    #[test]
+    fn aggregate_curve_starts_at_configured_equity_when_first_snapshot_is_later() {
+        let instances = [instance("btcusdt", 10_000.0, 7_600.0, 255, 0.1, -1.2, 255)];
+        let mut history = Vec::new();
+        let mut starting_equity = 0.0;
+
+        let stats = aggregate_instances(&instances, &mut history, &mut starting_equity);
+
+        assert_eq!(history, vec![10_000.0, 7_600.0]);
+        assert_eq!(stats.absolute_return, Some(-2_400.0));
     }
 
     #[test]
@@ -1130,7 +1148,7 @@ mod aggregation_tests {
         ];
         let stats = aggregate_instances(&two, &mut history, &mut starting_equity);
         assert_eq!(starting_equity, 300.0);
-        assert_eq!(history, vec![310.0, 310.0]);
+        assert_eq!(history, vec![300.0, 310.0, 310.0]);
         assert_eq!(stats.cumulative_return, Some(10.0 / 300.0));
         assert_eq!(stats.max_drawdown, Some(0.0));
     }

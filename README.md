@@ -22,4 +22,3 @@ Engineering Documentation
 Strategy Documentation
 - [Orderflow Mean Reversion (OFMR)](./docs/strategy/ofmr.md) — Utilizing triple barrier, tree models, and investigating orderflow behavior correlated with short-term price movement.
 - [Out of Distribution Detection (OOD)](./docs/strategy/ood.md) — Experimental study comparing TS2Vec, TCN, VQ-VAE, and other autoencoders for market regime identification and anomalous behavior detection (Null regime) to improve strategy survivability.
-- [Trading Journal](./docs/strategy/engineering_journal.md) — Notes and observations from running strategies.

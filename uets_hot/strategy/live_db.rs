@@ -19,6 +19,14 @@ use uets_db::{
 
 type DailyDatabase = std::sync::Mutex<RollingDb<UetsDb>>;
 
+/// Recovery keys live in the per-instance daily portfolio store. The session
+/// marker keeps a fresh session from adopting a previous session's carried-
+/// forward account state.
+const ACCOUNT_STATE_KEY: &str = "ofmr_account_v1";
+const ACCOUNT_SESSION_KEY: &str = "ofmr_account_v1_session";
+const MARKET_STATE_KEY: &str = "ofmr_market_state_v1";
+const MARKET_SESSION_KEY: &str = "ofmr_market_state_v1_session";
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct LiveTradeTick {
     pub session_id: String,
@@ -235,12 +243,34 @@ impl LiveDb {
             .portfolio_db
             .as_ref()
             .ok_or_else(|| "portfolio database is unavailable for crash recovery".to_string())?;
-        let state = database
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .current()
-            .read_runtime_state("ofmr_account_v1")
-            .map_err(|error| format!("read persisted OFMR account state: {error}"))?;
+        let (state, stored_session) = {
+            let database = database.lock().unwrap_or_else(|error| error.into_inner());
+            let db = database.current();
+            let state = db
+                .read_runtime_state(ACCOUNT_STATE_KEY)
+                .map_err(|error| format!("read persisted OFMR account state: {error}"))?;
+            let stored_session = db
+                .read_runtime_state(ACCOUNT_SESSION_KEY)
+                .map_err(|error| format!("read persisted OFMR account session: {error}"))?;
+            (state, stored_session)
+        };
+        if state.is_some() {
+            match stored_session.as_deref() {
+                Some(stored) if stored != self.session_id.as_bytes() => {
+                    // A new session starts from its configured equity instead of
+                    // restoring an older session's carry-forward state.
+                    return Ok(None);
+                }
+                Some(_) => {}
+                None => {
+                    // Legacy state has no session marker. Restore it only for
+                    // the session that already owns persisted records.
+                    if !self.has_persisted_history()? {
+                        return Ok(None);
+                    }
+                }
+            }
+        }
         if state.is_none() && self.legacy_session_data {
             return Err(
                 "legacy per-session RocksDB data exists without a daily recovery state; migrate it before resuming to avoid resetting the account"
@@ -255,9 +285,13 @@ impl LiveDb {
             .portfolio_db
             .as_ref()
             .ok_or_else(|| "portfolio database is unavailable for crash recovery".to_string())?;
-        self.current_database(database)
-            .write_runtime_state("ofmr_account_v1", state)
-            .map_err(|error| format!("persist OFMR account state: {error}"))
+        let db = self.current_database(database);
+        // Write the state first: a crash before the session marker is written
+        // makes recovery fail closed instead of applying stale state.
+        db.write_runtime_state(ACCOUNT_STATE_KEY, state)
+            .map_err(|error| format!("persist OFMR account state: {error}"))?;
+        db.write_runtime_state(ACCOUNT_SESSION_KEY, self.session_id.as_bytes())
+            .map_err(|error| format!("persist OFMR account session: {error}"))
     }
 
     pub fn read_market_state(&self) -> Result<Option<Vec<u8>>, String> {
@@ -265,9 +299,28 @@ impl LiveDb {
             .portfolio_db
             .as_ref()
             .ok_or_else(|| "portfolio database is unavailable for crash recovery".to_string())?;
-        self.current_database(database)
-            .read_runtime_state("ofmr_market_state_v1")
-            .map_err(|error| format!("read persisted OFMR market state: {error}"))
+        let (state, stored_session) = {
+            let db = self.current_database(database);
+            let state = db
+                .read_runtime_state(MARKET_STATE_KEY)
+                .map_err(|error| format!("read persisted OFMR market state: {error}"))?;
+            let stored_session = db
+                .read_runtime_state(MARKET_SESSION_KEY)
+                .map_err(|error| format!("read persisted OFMR market session: {error}"))?;
+            (state, stored_session)
+        };
+        if state.is_some() {
+            match stored_session.as_deref() {
+                Some(stored) if stored != self.session_id.as_bytes() => return Ok(None),
+                Some(_) => {}
+                None => {
+                    if !self.has_persisted_history()? {
+                        return Ok(None);
+                    }
+                }
+            }
+        }
+        Ok(state)
     }
 
     pub fn write_market_state(&self, state: &[u8]) -> Result<(), String> {
@@ -275,9 +328,11 @@ impl LiveDb {
             .portfolio_db
             .as_ref()
             .ok_or_else(|| "portfolio database is unavailable for crash recovery".to_string())?;
-        self.current_database(database)
-            .write_runtime_state("ofmr_market_state_v1", state)
-            .map_err(|error| format!("persist OFMR market state: {error}"))
+        let db = self.current_database(database);
+        db.write_runtime_state(MARKET_STATE_KEY, state)
+            .map_err(|error| format!("persist OFMR market state: {error}"))?;
+        db.write_runtime_state(MARKET_SESSION_KEY, self.session_id.as_bytes())
+            .map_err(|error| format!("persist OFMR market session: {error}"))
     }
 
     pub fn has_persisted_history(&self) -> Result<bool, String> {
@@ -285,6 +340,7 @@ impl LiveDb {
             return Ok(true);
         }
         let filter = QueryFilter::new()
+            .session(&self.session_id)
             .strategy(&self.strategy_id)
             .asset(&self.asset_id);
         let (trades, portfolios) = self.read_instance_history(&filter)?;
@@ -756,6 +812,137 @@ mod tests {
             mdd: 0.0,
         });
         assert_eq!(disabled.error_count(), 0);
+    }
+
+    #[test]
+    fn fresh_session_ignores_previous_session_recovery_state_and_history() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        let old = LiveDb::open(root, "session_a", "ofmr", "btcusdt");
+        old.write_recovery_state(b"old account").unwrap();
+        old.write_market_state(b"old market").unwrap();
+        old.record_portfolio(LivePortfolioSnapshot {
+            session_id: "session_a".to_string(),
+            strategy_id: "ofmr".to_string(),
+            asset_id: "btcusdt".to_string(),
+            symbol: "BTCUSDT".to_string(),
+            seq: 1,
+            event_time_ms: Some(1_000),
+            cash: 9_000.0,
+            equity: 9_000.0,
+            realized_pnl: -1_000.0,
+            unrealized_pnl: 0.0,
+            fees_paid: 0.0,
+            gross_exposure: 0.0,
+            net_exposure: 0.0,
+            margin_used: 0.0,
+            available_margin: 9_000.0,
+            effective_leverage: 0.0,
+            r_multiple_sum: 0.0,
+            r_trades: 0,
+            sortino: 0.0,
+            win_rate: 0.0,
+            cumulative_return: -0.1,
+            max_drawdown: 0.1,
+            trades: 1,
+            wins: 0,
+            losses: 1,
+            expectancy_rr: 0.0,
+            mdd: 0.1,
+        });
+        assert!(old.has_persisted_history().unwrap());
+        assert_eq!(
+            old.read_recovery_state().unwrap().as_deref(),
+            Some(&b"old account"[..])
+        );
+        assert_eq!(
+            old.read_market_state().unwrap().as_deref(),
+            Some(&b"old market"[..])
+        );
+        drop(old);
+
+        let fresh = LiveDb::open(root, "session_b", "ofmr", "btcusdt");
+        assert_eq!(fresh.read_recovery_state().unwrap(), None);
+        assert_eq!(fresh.read_market_state().unwrap(), None);
+        assert!(!fresh.has_persisted_history().unwrap());
+        fresh.write_recovery_state(b"fresh account").unwrap();
+        fresh.write_market_state(b"fresh market").unwrap();
+        assert_eq!(
+            fresh.read_recovery_state().unwrap().as_deref(),
+            Some(&b"fresh account"[..])
+        );
+        assert_eq!(
+            fresh.read_market_state().unwrap().as_deref(),
+            Some(&b"fresh market"[..])
+        );
+        drop(fresh);
+
+        // Resuming the original session after another session wrote the daily
+        // store must not silently load the wrong account.
+        let old_again = LiveDb::open(root, "session_a", "ofmr", "btcusdt");
+        assert_eq!(old_again.read_recovery_state().unwrap(), None);
+        assert!(old_again.has_persisted_history().unwrap());
+    }
+
+    #[test]
+    fn legacy_recovery_state_without_session_marker_resumes_only_with_session_history() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        let old = LiveDb::open(root, "legacy_session", "ofmr", "btcusdt");
+        old.record_portfolio(LivePortfolioSnapshot {
+            session_id: "legacy_session".to_string(),
+            strategy_id: "ofmr".to_string(),
+            asset_id: "btcusdt".to_string(),
+            symbol: "BTCUSDT".to_string(),
+            seq: 1,
+            event_time_ms: Some(1_000),
+            cash: 9_000.0,
+            equity: 9_000.0,
+            realized_pnl: -1_000.0,
+            unrealized_pnl: 0.0,
+            fees_paid: 0.0,
+            gross_exposure: 0.0,
+            net_exposure: 0.0,
+            margin_used: 0.0,
+            available_margin: 9_000.0,
+            effective_leverage: 0.0,
+            r_multiple_sum: 0.0,
+            r_trades: 0,
+            sortino: 0.0,
+            win_rate: 0.0,
+            cumulative_return: -0.1,
+            max_drawdown: 0.1,
+            trades: 1,
+            wins: 0,
+            losses: 1,
+            expectancy_rr: 0.0,
+            mdd: 0.1,
+        });
+        drop(old);
+
+        let day = partition::utc_today();
+        let path = partition::db_path(root, &day, DbKind::Portfolio, "ofmr@btcusdt");
+        let db = UetsDb::open(&path).unwrap();
+        db.write_runtime_state("ofmr_account_v1", b"legacy account")
+            .unwrap();
+        db.write_runtime_state("ofmr_market_state_v1", b"legacy market")
+            .unwrap();
+        db.shutdown().unwrap();
+
+        let resumed = LiveDb::open(root, "legacy_session", "ofmr", "btcusdt");
+        assert_eq!(
+            resumed.read_recovery_state().unwrap().as_deref(),
+            Some(&b"legacy account"[..])
+        );
+        assert_eq!(
+            resumed.read_market_state().unwrap().as_deref(),
+            Some(&b"legacy market"[..])
+        );
+        drop(resumed);
+
+        let fresh = LiveDb::open(root, "new_session", "ofmr", "btcusdt");
+        assert_eq!(fresh.read_recovery_state().unwrap(), None);
+        assert_eq!(fresh.read_market_state().unwrap(), None);
     }
 
     #[test]

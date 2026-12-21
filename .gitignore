@@ -86,5 +86,8 @@ uets_db/output_clean/*
 !/uets_db/testing/
 uets_db/testing/*
 !uets_db/testing/check_snapshot.py
+# Documentation images are source assets, not generated artifacts.
+!docs/img/
+!docs/img/**
 # Local scratch roots (bounded online probes, never committed)
 .scratch/

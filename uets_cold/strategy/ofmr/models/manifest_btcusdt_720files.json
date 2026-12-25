@@ -767,6 +767,6 @@
   "end": "2025-07-29 23:59:59",
   "session_id": 0,
   "bar_freq": "300s",
-  "produced_at_utc": "2026-12-13T17:04:34.256288+00:00",
+  "produced_at_utc": "2026-12-25T09:56:53.876535+00:00",
   "output": "C:\\Users\\Himaska\\Documents\\Projects\\Business_Projects\\intraday-momentum-composite\\uets_cold\\strategy\\ofmr\\models\\state_space_btcusdt_720files.parquet"
 }

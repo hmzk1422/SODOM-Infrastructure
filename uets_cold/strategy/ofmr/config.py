@@ -100,6 +100,23 @@ RSI_FILTER_COLUMN = _get("rsi_filter_column", "rsi_2")
 RSI_FILTER_THRESHOLD = _get("rsi_filter_threshold", 30)
 CONFIDENCE_THRESHOLD = _get("confidence_threshold", 0.2)
 
+# --- Walk-forward retraining mode (research strategy) ---
+# "rolling" (default): refit per fold on the newest N test blocks of purged
+# history. "expanding": refit on all purged history. "frozen": score with
+# MODEL_PATH and never refit. Env vars override the YAML values.
+TRAIN_MODE = str(
+    _os.environ.get("OFMR_TRAIN_MODE", _get("train_mode", "rolling"))
+).strip().lower()
+if TRAIN_MODE not in {"rolling", "expanding", "frozen"}:
+    raise ValueError(
+        f"train_mode must be rolling, expanding or frozen; got {TRAIN_MODE!r}"
+    )
+ROLLING_TRAIN_BLOCKS = int(
+    _os.environ.get("OFMR_ROLLING_BLOCKS", _get("rolling_train_blocks", 4))
+)
+if ROLLING_TRAIN_BLOCKS < 1:
+    raise ValueError("rolling_train_blocks must be >= 1")
+
 # --- RSI + acceleration (momentum) entry filter toggle ---
 ENABLE_RSI_ACCEL_FILTER = _get("enable_rsi_accel_filter", False)
 

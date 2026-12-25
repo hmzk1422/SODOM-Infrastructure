@@ -9,6 +9,8 @@ rsi_filter_threshold: 30
 enable_rsi_accel_filter: false
 trade_direction_is_long: true
 confidence_threshold: 0.2
+train_mode: rolling # rolling | expanding | frozen
+rolling_train_blocks: 4 # rolling window size in 150-bar test blocks
 lockout_seconds: 0
 max_concurrent_positions: 1 # 0 = unbounded
 max_position_usd: 100

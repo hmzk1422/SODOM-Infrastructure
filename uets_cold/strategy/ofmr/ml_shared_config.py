@@ -71,7 +71,7 @@ from uets_cold.strategy.ofmr.config import (
     MA_SLOPE_WINDOW, PRICE_ROC_WINDOW_3, LABEL_LOSS, LABEL_WIN, FEATURE_COLUMNS,
     FEE_BPS, ENABLE_SLIPPAGE, MIN_BARRIER_PCT, MAX_BARRIER_PCT, EPS,
     HYSTERESIS_BUFFER, LOCKOUT_SECONDS, MAX_CONCURRENT_POSITIONS, MODEL_PATH,
-    REPLAY_FEED,
+    REPLAY_FEED, TRAIN_MODE, ROLLING_TRAIN_BLOCKS,
 )
 
 try:
@@ -147,6 +147,7 @@ TRADE_FEATURE_WINDOWS = True
 # Override per run without editing code:
 #   OFMR_TRAIN_MODE=rolling OFMR_ROLLING_BLOCKS=8 python ml_state_optimized.py
 # ============================================================================
-TRAIN_MODE = "frozen"        # "expanding" | "rolling" | "frozen"
-ROLLING_TRAIN_BLOCKS = 4        # rolling only: window size in test blocks
 FROZEN_MODEL_PATH = MODEL_PATH  # frozen only: which .txt to load
+# TRAIN_MODE ("expanding" | "rolling" | "frozen") and ROLLING_TRAIN_BLOCKS
+# are loaded from uets_cold/strategy/ofmr/trade.yaml in config.py and can be
+# overridden per run with OFMR_TRAIN_MODE / OFMR_ROLLING_BLOCKS.

@@ -9,6 +9,11 @@ bind-mounted and remains on the host. Run the Python commands from an activated
 repository virtual environment with `python -m pip install -r requirements.txt`.  
 SODOM is a full-fledged infrastructure built to stress-test trading ideas for limitations and compile them into executables for live execution.
 
+NEW IMPLEMENTATION STATISTIC (BENCHMARK: OFMR)
+- RAM: 24.5-35.36MB
+- CPU: 0.40-1.70%
+- Latency: 1.664ms mean, 4ms P95
+
 # Technical Documentation
 Start Here
 - [Downloading SODOM (Binary/Source)](./docs/guide/getting_started.md) — How to download SODOM as a Docker container or compiled binary for AWS VPS deployment.

@@ -295,21 +295,35 @@ def download_chd_file(
 
             resp.raise_for_status()
 
-            # CryptoHFT returns Zstandard-compressed Parquet.
-            dctx = zstd.ZstdDecompressor()
-
             with open(part, "wb") as fh:
-                with dctx.stream_reader(resp.raw) as reader:
-                    while True:
-                        chunk = reader.read(8 * 1024 * 1024)
-                        if not chunk:
-                            break
+                for chunk in resp.iter_content(8 * 1024 * 1024):
+                    if chunk:
                         fh.write(chunk)
 
             n = part.stat().st_size
 
             if n == 0:
                 raise IOError("Empty Parquet download")
+
+            # CryptoHFTData currently serves plain Parquet (magic "PAR1");
+            # older responses were Zstandard-compressed. Handle both.
+            with open(part, "rb") as fh:
+                magic = fh.read(4)
+            if magic == b"\x28\xb5\x2f\xfd":
+                decompressed = Path(str(part) + ".zstd")
+                try:
+                    dctx = zstd.ZstdDecompressor()
+                    with open(part, "rb") as src, open(decompressed, "wb") as dst:
+                        with dctx.stream_reader(src) as reader:
+                            while True:
+                                chunk = reader.read(8 * 1024 * 1024)
+                                if not chunk:
+                                    break
+                                dst.write(chunk)
+                    os.replace(decompressed, part)
+                finally:
+                    decompressed.unlink(missing_ok=True)
+                n = part.stat().st_size
 
             # Validate the decompressed file before replacing the final file.
             pl.read_parquet_schema(part)
